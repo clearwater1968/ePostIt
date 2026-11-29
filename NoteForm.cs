@@ -44,6 +44,67 @@ public partial class NoteForm : Form
         ResizeEnd += (_, _) => SaveLocationIfChanged();
 
         SetUpDeleteIcon();
+        SetUpColorDots();
+        ApplyColor(data.Color);
+    }
+
+    private readonly List<ColorDot> _colorDots = [];
+
+    /// <summary>
+    /// Three colour dots in the bottom-left corner, opposite the bin. Clicking one sets
+    /// the note's background and saves the choice to the JSON file.
+    /// </summary>
+    private void SetUpColorDots()
+    {
+        const int dotSize = 14, gap = 4, left = 6;
+        // Vertically centred on the bin icon.
+        var top = deleteLabel.Top + (deleteLabel.Height - dotSize) / 2;
+
+        for (var i = 0; i < NoteColors.All.Count; i++)
+        {
+            var (name, color) = NoteColors.All[i];
+            var dot = new ColorDot(name, color)
+            {
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Left,
+                Bounds = new Rectangle(left + i * (dotSize + gap), top, dotSize, dotSize),
+                Name = $"{name}Dot",
+            };
+            toolTip.SetToolTip(dot, $"{char.ToUpper(name[0])}{name[1..]} background");
+            dot.Click += (_, _) => ChooseColor(dot.ColorName);
+            _colorDots.Add(dot);
+            Controls.Add(dot);
+            dot.BringToFront();
+        }
+    }
+
+    private string? _savedColor;
+
+    private void ChooseColor(string colorName)
+    {
+        if (_deleted || colorName == _savedColor) return;
+
+        if (TrySave(() => NoteData.SaveColor(_filePath, colorName)))
+        {
+            ApplyColor(colorName);
+        }
+    }
+
+    /// <summary>Paints the note in a colour and marks its dot as selected.</summary>
+    private void ApplyColor(string? colorName)
+    {
+        // A note with no (or an unknown) colour saved is shown in the default yellow.
+        colorName = NoteColors.Normalize(colorName);
+        _savedColor = colorName;
+        var color = NoteColors.FromName(colorName);
+
+        // The icons sit on top of the textbox, so they take its colour too.
+        messageTextBox.BackColor = color;
+        deleteLabel.BackColor = color;
+        foreach (var dot in _colorDots)
+        {
+            dot.BackColor = color;
+            dot.Selected = dot.ColorName == colorName;
+        }
     }
 
     private void SetUpDeleteIcon()

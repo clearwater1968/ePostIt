@@ -4,7 +4,8 @@ using System.Text.Json.Nodes;
 namespace ePostIt;
 
 /// <summary>The contents of one JSON file in the Data folder.</summary>
-public sealed record NoteData(string Message, NoteLocation Location)
+/// <param name="Color">The background colour's name ("yellow", "green" or "blue"); null in files without one, which show as yellow.</param>
+public sealed record NoteData(string Message, NoteLocation Location, string? Color = null)
 {
     private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true };
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
@@ -19,6 +20,7 @@ public sealed record NoteData(string Message, NoteLocation Location)
         {
             ["message"] = data.Message,
             ["location"] = new JsonObject { ["left"] = data.Location.Left, ["top"] = data.Location.Top },
+            ["color"] = NoteColors.Normalize(data.Color),
         };
         using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
         using var writer = new StreamWriter(stream);
@@ -40,6 +42,12 @@ public sealed record NoteData(string Message, NoteLocation Location)
             ["left"] = location.Left,
             ["top"] = location.Top,
         });
+
+    /// <summary>
+    /// Sets the background colour name in a note file, leaving every other property as it is.
+    /// </summary>
+    public static void SaveColor(string path, string color) =>
+        Update(path, json => json["color"] = color);
 
     private static void Update(string path, Action<JsonObject> change)
     {
