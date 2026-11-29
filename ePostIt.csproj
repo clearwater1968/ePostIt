@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ePostIt</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Debug: read and save the notes in the project's own Data folder. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <AssemblyMetadata Include="ProjectDataFolder" Value="$(MSBuildProjectDirectory)\Data" />
+  </ItemGroup>
+
+  <!-- Other builds: ship the notes next to the exe. PreserveNewest won't overwrite notes saved there since. -->
+  <ItemGroup Condition="'$(Configuration)' != 'Debug'">
+    <None Update="Data\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
