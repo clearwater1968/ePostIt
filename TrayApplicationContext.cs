@@ -3,8 +3,8 @@ namespace ePostIt;
 /// <summary>
 /// Keeps the application alive through a system tray icon, independent of
 /// whether any form is open. "Show forms" creates one <see cref="NoteForm"/>
-/// per JSON file in the Data folder; "Hide forms" disposes them; only "Exit"
-/// ends the application.
+/// per JSON file in the Data folder; leaving the application (clicking any other
+/// app) disposes them; only "Exit" ends the application.
 /// </summary>
 internal sealed class TrayApplicationContext : ApplicationContext
 {
@@ -29,19 +29,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private readonly NotifyIcon _trayIcon;
     private readonly ToolStripMenuItem _showItem;
-    private readonly ToolStripMenuItem _hideItem;
     private readonly List<NoteForm> _forms = [];
 
     public TrayApplicationContext()
     {
         _showItem = new ToolStripMenuItem("Show forms", null, (_, _) => ShowForms());
-        _hideItem = new ToolStripMenuItem("Hide forms", null, (_, _) => HideForms());
 
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem("New note", null, (_, _) => NewNote()));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_showItem);
-        menu.Items.Add(_hideItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("Exit", null, (_, _) => ExitThread()));
 
@@ -195,7 +192,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void UpdateMenu()
     {
         _showItem.Enabled = !FormsLoaded;
-        _hideItem.Enabled = FormsLoaded;
     }
 
     protected override void ExitThreadCore()

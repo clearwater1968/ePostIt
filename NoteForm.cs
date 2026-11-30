@@ -12,6 +12,13 @@ public partial class NoteForm : Form
     private string _savedMessage;
     private Point _savedLocation;
 
+    /// <summary>
+    /// Where the note was placed when it loaded. It differs from <see cref="_savedLocation"/>
+    /// when the saved position wasn't fully on a screen and the note was moved onto one.
+    /// The location is only saved once the user moves the note away from here.
+    /// </summary>
+    private Point _shownLocation;
+
     /// <summary>Set once the note's file is gone, so closing doesn't try to save to it.</summary>
     private bool _deleted;
 
@@ -26,7 +33,9 @@ public partial class NoteForm : Form
         _savedMessage = data.Message;
         _savedLocation = new Point(data.Location.Left, data.Location.Top);
 
-        Location = _savedLocation;
+        Location = _shownLocation = _savedLocation;
+        // Fitted on Load, once the form has its final (DPI-scaled) size. See docs/adr/0001.
+        Load += (_, _) => Location = _shownLocation = FitOnScreen(Bounds);
         Text = $"{Path.GetFileNameWithoutExtension(filePath)} - Loaded at {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
         messageTextBox.Text = data.Message;
         // The textbox gets focus on show, which selects all its text; clear that.
@@ -175,12 +184,31 @@ public partial class NoteForm : Form
     {
         if (_deleted) return;
         var location = Location;
-        if (location == _savedLocation) return;
+        // Not moved by the user since loading: keep the saved position, even if the note
+        // had to be shown elsewhere because that position is off-screen right now.
+        if (location == _shownLocation || location == _savedLocation) return;
 
         if (TrySave(() => NoteData.SaveLocation(_filePath, new NoteLocation(location.X, location.Y))))
         {
-            _savedLocation = location;
+            _savedLocation = _shownLocation = location;
         }
+    }
+
+    /// <summary>
+    /// The top-left corner that puts a note with these bounds fully inside the working
+    /// area of the screen it is mostly on, or of the nearest screen if it is on none.
+    /// A note that already fits keeps its position.
+    /// </summary>
+    internal static Point FitOnScreen(Rectangle bounds) =>
+        FitInto(bounds, Screen.FromRectangle(bounds).WorkingArea);
+
+    /// <summary>Moves <paramref name="bounds"/> the least distance needed to fit inside <paramref name="area"/>.</summary>
+    internal static Point FitInto(Rectangle bounds, Rectangle area)
+    {
+        // A note larger than the area is aligned to its top-left corner.
+        var x = Math.Max(area.Left, Math.Min(bounds.Left, area.Right - bounds.Width));
+        var y = Math.Max(area.Top, Math.Min(bounds.Top, area.Bottom - bounds.Height));
+        return new Point(x, y);
     }
 
     private bool TrySave(Action save)

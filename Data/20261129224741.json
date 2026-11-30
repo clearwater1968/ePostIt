@@ -1,8 +1,8 @@
 {
-  "message": "heelo",
+  "message": "heelo\r\n\r\n\r\nhallo",
   "location": {
-    "left": 239,
-    "top": 1663
+    "left": 390,
+    "top": 593
   },
   "color": "green"
 }
