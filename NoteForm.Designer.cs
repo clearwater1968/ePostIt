@@ -41,7 +41,7 @@ partial class NoteForm
         deleteLabel.BackColor = SystemColors.Window;
         deleteLabel.Cursor = Cursors.Hand;
         deleteLabel.ForeColor = SystemColors.GrayText;
-        deleteLabel.Location = new Point(259, 176);
+        deleteLabel.Location = new Point(169, 116);
         deleteLabel.Name = "deleteLabel";
         deleteLabel.Size = new Size(20, 20);
         deleteLabel.TabIndex = 1;
@@ -60,7 +60,9 @@ partial class NoteForm
         //
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(300, 200);
+        ClientSize = new Size(210, 140);
+        MinimumSize = new Size(210, 140);
+        MaximumSize = new Size(400, 300);
         Controls.Add(deleteLabel);
         Controls.Add(messageTextBox);
         FormBorderStyle = FormBorderStyle.None;

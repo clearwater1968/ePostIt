@@ -5,8 +5,13 @@ namespace ePostIt;
 /// </summary>
 public partial class NoteForm : Form
 {
-    /// <summary>The note's size as designed (before any DPI scaling).</summary>
-    public static readonly Size DesignSize = new(300, 200);
+    /// <summary>
+    /// The note's default size as designed (before any DPI scaling). It is also the
+    /// smallest a note can be resized to; see MinimumSize and MaximumSize in the designer.
+    /// </summary>
+    public static readonly Size DesignSize = new(210, 140);
+
+    private Size _savedSize;
 
     private readonly string _filePath;
     private string _savedMessage;
@@ -34,6 +39,9 @@ public partial class NoteForm : Form
         _savedLocation = new Point(data.Location.Left, data.Location.Top);
 
         Location = _shownLocation = _savedLocation;
+        // A saved size outside the limits is clamped to them by the form itself.
+        if (data.Size is { } size) Size = new Size(size.Width, size.Height);
+        _savedSize = Size;
         // Fitted on Load, once the form has its final (DPI-scaled) size. See docs/adr/0001.
         Load += (_, _) => Location = _shownLocation = FitOnScreen(Bounds);
         Text = $"{Path.GetFileNameWithoutExtension(filePath)} - Loaded at {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
@@ -47,6 +55,7 @@ public partial class NoteForm : Form
         {
             SaveMessageIfChanged();
             SaveLocationIfChanged();
+            SaveSizeIfChanged();
         };
 
         // ResizeEnd fires when a drag-move of the window finishes.
@@ -54,7 +63,38 @@ public partial class NoteForm : Form
 
         SetUpDeleteIcon();
         SetUpColorDots();
+        SetUpResizeGrip();
         ApplyColor(data.Color);
+    }
+
+    private ResizeGrip? _resizeGrip;
+
+    /// <summary>The grip in the bottom-right corner; the new size is saved when a drag ends.</summary>
+    private void SetUpResizeGrip()
+    {
+        const int gripSize = 12;
+        _resizeGrip = new ResizeGrip
+        {
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
+            Bounds = new Rectangle(ClientSize.Width - gripSize, ClientSize.Height - gripSize, gripSize, gripSize),
+            Name = "resizeGrip",
+        };
+        toolTip.SetToolTip(_resizeGrip, "Drag to resize");
+        _resizeGrip.ResizeFinished += (_, _) => SaveSizeIfChanged();
+        Controls.Add(_resizeGrip);
+        _resizeGrip.BringToFront();
+    }
+
+    private void SaveSizeIfChanged()
+    {
+        if (_deleted) return;
+        var size = Size;
+        if (size == _savedSize) return;
+
+        if (TrySave(() => NoteData.SaveSize(_filePath, new NoteSize(size.Width, size.Height))))
+        {
+            _savedSize = size;
+        }
     }
 
     private readonly List<ColorDot> _colorDots = [];

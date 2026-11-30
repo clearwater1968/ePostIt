@@ -5,7 +5,8 @@ namespace ePostIt;
 
 /// <summary>The contents of one JSON file in the Data folder.</summary>
 /// <param name="Color">The background colour's name ("yellow", "green" or "blue"); null in files without one, which show as yellow.</param>
-public sealed record NoteData(string Message, NoteLocation Location, string? Color = null)
+/// <param name="Size">The note's size; null in files without one, which show at the default (smallest) size.</param>
+public sealed record NoteData(string Message, NoteLocation Location, string? Color = null, NoteSize? Size = null)
 {
     private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true };
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
@@ -49,6 +50,16 @@ public sealed record NoteData(string Message, NoteLocation Location, string? Col
     public static void SaveColor(string path, string color) =>
         Update(path, json => json["color"] = color);
 
+    /// <summary>
+    /// Replaces the size in a note file, leaving every other property as it is.
+    /// </summary>
+    public static void SaveSize(string path, NoteSize size) =>
+        Update(path, json => json["size"] = new JsonObject
+        {
+            ["width"] = size.Width,
+            ["height"] = size.Height,
+        });
+
     private static void Update(string path, Action<JsonObject> change)
     {
         var json = JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? new JsonObject();
@@ -58,3 +69,5 @@ public sealed record NoteData(string Message, NoteLocation Location, string? Col
 }
 
 public sealed record NoteLocation(int Left, int Top);
+
+public sealed record NoteSize(int Width, int Height);
