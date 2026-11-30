@@ -13,6 +13,9 @@ public partial class NoteForm : Form
 
     private Size _savedSize;
 
+    /// <summary>One copy of the application icon, shared by all notes (shown in Alt+Tab).</summary>
+    private static readonly Icon WindowIcon = AppIcon.Load();
+
     private readonly string _filePath;
     private string _savedMessage;
     private Point _savedLocation;
@@ -33,6 +36,7 @@ public partial class NoteForm : Form
     public NoteForm(string filePath, NoteData data)
     {
         InitializeComponent();
+        Icon = WindowIcon;
 
         _filePath = filePath;
         _savedMessage = data.Message;

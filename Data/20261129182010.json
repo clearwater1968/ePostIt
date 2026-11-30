@@ -1,8 +1,12 @@
 {
   "message": " again iiiiii",
   "location": {
-    "left": 393,
-    "top": 228
+    "left": 876,
+    "top": 179
   },
-  "color": "blue"
+  "color": "blue",
+  "size": {
+    "width": 210,
+    "height": 140
+  }
 }

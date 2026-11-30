@@ -1,7 +1,11 @@
 {
   "message": "Hello\r\n\r\n\r\n\r\nhgjhgjh\r\njh",
   "location": {
-    "left": 1141,
-    "top": 261
+    "left": 321,
+    "top": 213
+  },
+  "size": {
+    "width": 308,
+    "height": 243
   }
 }

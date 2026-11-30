@@ -44,7 +44,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         _trayIcon = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = AppIcon.Load(SystemInformation.SmallIconSize),
             Text = "ePostIt",
             ContextMenuStrip = menu,
             Visible = true,
@@ -199,6 +199,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _foregroundWatcher.Dispose();
         HideForms();
         _trayIcon.Visible = false;
+        _trayIcon.Icon?.Dispose();
         _trayIcon.Dispose();
         base.ExitThreadCore();
     }

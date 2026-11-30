@@ -7,7 +7,14 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>ePostIt</RootNamespace>
+    <!-- The exe's icon in Explorer. -->
+    <ApplicationIcon>ePostIt.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <!-- Also embedded so the tray and the notes can load it in the size they need. -->
+  <ItemGroup>
+    <EmbeddedResource Include="ePostIt.ico" LogicalName="ePostIt.ico" />
+  </ItemGroup>
 
   <!-- Debug: read and save the notes in the project's own Data folder. -->
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
