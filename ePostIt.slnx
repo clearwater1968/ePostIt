@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ePostIt/ePostIt.csproj" />
+  <Project Path="ePostIt.Tests/ePostIt.Tests.csproj" />
+</Solution>

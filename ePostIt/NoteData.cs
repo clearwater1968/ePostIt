@@ -9,7 +9,17 @@ namespace ePostIt;
 public sealed record NoteData(string Message, NoteLocation Location, string? Color = null, NoteSize? Size = null)
 {
     private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true };
-    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
+    /// <summary>
+    /// Saves text as readable as JSON allows: only " \ and control characters (new lines,
+    /// tabs) are escaped, so HTML, code and accented letters stay as typed. The default
+    /// encoder also escapes &lt; &gt; &amp; ' + and all non-ASCII as \uXXXX, which is
+    /// meant for JSON embedded in web pages; notes are only read by this app.
+    /// </summary>
+    private static readonly JsonSerializerOptions WriteOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     public static NoteData? Load(string path) =>
         JsonSerializer.Deserialize<NoteData>(File.ReadAllText(path), ReadOptions);
@@ -23,6 +33,11 @@ public sealed record NoteData(string Message, NoteLocation Location, string? Col
             ["location"] = new JsonObject { ["left"] = data.Location.Left, ["top"] = data.Location.Top },
             ["color"] = NoteColors.Normalize(data.Color),
         };
+        // Left out when not given, so the note opens at the default size.
+        if (data.Size is { } size)
+        {
+            json["size"] = new JsonObject { ["width"] = size.Width, ["height"] = size.Height };
+        }
         using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
         using var writer = new StreamWriter(stream);
         writer.Write(json.ToJsonString(WriteOptions));
