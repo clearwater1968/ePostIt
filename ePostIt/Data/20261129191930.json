@@ -1,8 +1,12 @@
 {
-  "message": "hhghfghfgh\r\n\r\n\r\nhfhfhfhf\r\n\r\n\r\njklkjlkjl\r\n\r\nmeeee",
+  "message": "\r\n\r\n                        SAMPLE POST IT\r\n\r\nand some text here",
   "location": {
-    "left": 1378,
-    "top": 442
+    "left": 1260,
+    "top": 340
   },
-  "color": "blue"
+  "color": "blue",
+  "size": {
+    "width": 277,
+    "height": 202
+  }
 }

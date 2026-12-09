@@ -485,3 +485,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Notes the app creates at runtime. The test notes already in the repo stay tracked;
+# new ones are not added.
+ePostIt/Data/*.json

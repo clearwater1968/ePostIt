@@ -1,11 +1,12 @@
 {
-  "message": "A code bit\r\n\r\n{\r\n   println();\r\n}\r\n\r\n\\\\///",
+  "message": "\r\n\r\n\r\n\r\n                  SAMPLE POST IT\r\n",
   "location": {
-    "left": 451,
-    "top": 459
+    "left": 283,
+    "top": 760
   },
   "size": {
-    "width": 210,
-    "height": 141
-  }
+    "width": 220,
+    "height": 157
+  },
+  "color": "yellow"
 }
