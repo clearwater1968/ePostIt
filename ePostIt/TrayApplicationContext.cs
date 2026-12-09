@@ -33,7 +33,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     public TrayApplicationContext()
     {
-        _showItem = new ToolStripMenuItem("Show forms", null, (_, _) => ShowForms());
+        _showItem = new ToolStripMenuItem("Show notes", null, (_, _) => ShowForms());
 
         var menu = new ContextMenuStrip();
         menu.Items.Add(new ToolStripMenuItem("New note", null, (_, _) => NewNote()));
