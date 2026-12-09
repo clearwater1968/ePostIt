@@ -53,7 +53,6 @@ partial class NoteForm
         messageTextBox.Dock = DockStyle.Fill;
         messageTextBox.Multiline = true;
         messageTextBox.Name = "messageTextBox";
-        messageTextBox.ScrollBars = ScrollBars.Vertical;
         messageTextBox.TabIndex = 0;
         //
         // NoteForm

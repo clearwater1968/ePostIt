@@ -40,6 +40,9 @@ internal sealed class NoteTextBox : TextBox
                     // Let Windows move the form as if its (hidden) title bar was dragged.
                     if (FindForm() is Form form)
                     {
+                        // The move loop holds the mouse capture, so this cursor stays
+                        // until the drag ends; then the textbox's I-beam comes back.
+                        Cursor.Current = Cursors.SizeAll;
                         SendMessage(form.Handle, WM_NCLBUTTONDOWN, HTCAPTION, IntPtr.Zero);
                     }
                 }
