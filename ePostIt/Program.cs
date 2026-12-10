@@ -1,3 +1,5 @@
+using ePostIt.Tray;
+
 namespace ePostIt;
 
 internal static class Program

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace ePostIt;
+namespace ePostIt.Notes;
 
 /// <summary>
 /// The note's editable textbox. A left-press is held back until we know what it is:

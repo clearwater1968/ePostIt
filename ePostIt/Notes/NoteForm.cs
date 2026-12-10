@@ -1,4 +1,4 @@
-namespace ePostIt;
+namespace ePostIt.Notes;
 
 /// <summary>
 /// The template form. One instance is created for each JSON file in the Data folder.

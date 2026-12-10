@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Drawing.Drawing2D;
 
-namespace ePostIt;
+namespace ePostIt.Notes;
 
 /// <summary>A small clickable circle showing one of the note background colours.</summary>
 internal sealed class ColorDot : Control

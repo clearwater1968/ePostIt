@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace ePostIt;
+namespace ePostIt.Notes;
 
 /// <summary>The contents of one JSON file in the Data folder.</summary>
 /// <param name="Color">The background colour's name ("yellow", "green" or "blue"); null in files without one, which show as yellow.</param>

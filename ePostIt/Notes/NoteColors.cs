@@ -1,4 +1,4 @@
-namespace ePostIt;
+namespace ePostIt.Notes;
 
 /// <summary>The background colours a note can have, by the name saved in its JSON file.</summary>
 internal static class NoteColors

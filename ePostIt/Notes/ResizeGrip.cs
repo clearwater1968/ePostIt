@@ -1,4 +1,4 @@
-namespace ePostIt;
+namespace ePostIt.Notes;
 
 /// <summary>
 /// A small grip in the note's bottom-right corner. Dragging it resizes the form,

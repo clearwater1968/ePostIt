@@ -1,4 +1,4 @@
-namespace ePostIt;
+namespace ePostIt.Notes;
 
 partial class NoteForm
 {

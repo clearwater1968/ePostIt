@@ -1,4 +1,6 @@
-namespace ePostIt;
+using ePostIt.Notes;
+
+namespace ePostIt.Tray;
 
 /// <summary>
 /// Keeps the application alive through a system tray icon, independent of

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ePostIt.Notes;
 
 namespace ePostIt.Tests;
 

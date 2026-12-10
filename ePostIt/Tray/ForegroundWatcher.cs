@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace ePostIt;
+namespace ePostIt.Tray;
 
 /// <summary>
 /// Raises <see cref="ApplicationLeft"/> when the user leaves the application: a window
