@@ -4,9 +4,10 @@ namespace ePostIt.Tray;
 
 /// <summary>
 /// Keeps the application alive through a system tray icon, independent of
-/// whether any form is open. "Show forms" creates one <see cref="NoteForm"/>
+/// whether any form is open. "Show notes" creates one <see cref="NoteForm"/>
 /// per JSON file in the Data folder; leaving the application (clicking any other
-/// app) disposes them; only "Exit" ends the application.
+/// app) disposes them, except ringing notes; only "Exit" ends the application.
+/// The <see cref="AlarmClock"/> opens a note on its own when its alarm goes off.
 /// </summary>
 internal sealed class TrayApplicationContext : ApplicationContext
 {
@@ -32,6 +33,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly NotifyIcon _trayIcon;
     private readonly ToolStripMenuItem _showItem;
     private readonly List<NoteForm> _forms = [];
+    private readonly AlarmClock _alarmClock;
+
+    /// <summary>Whether the notes are shown (as opposed to hidden, when only ringing notes are open).</summary>
+    private bool _notesShown;
 
     public TrayApplicationContext()
     {
@@ -57,23 +62,22 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _foregroundWatcher = new ForegroundWatcher();
         _foregroundWatcher.ApplicationLeft += (_, _) =>
         {
-            if (FormsLoaded) HideForms();
+            if (_notesShown) HideForms();
         };
 
+        _alarmClock = new AlarmClock(DataFolder);
+        _alarmClock.Checked += (_, check) => OnAlarmsChecked(check);
+
         ShowForms();
+        // Startup alarms and alarms missed while ePostIt wasn't running go off now.
+        _alarmClock.Start();
     }
 
     private readonly ForegroundWatcher _foregroundWatcher;
 
-    private bool FormsLoaded => _forms.Count > 0;
-
     private void ShowForms()
     {
-        if (FormsLoaded)
-        {
-            _forms.ForEach(f => f.Activate());
-            return;
-        }
+        _notesShown = true;
 
         var files = Directory.Exists(DataFolder)
             ? Directory.GetFiles(DataFolder, "*.json").Order()
@@ -81,15 +85,50 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         foreach (var file in files)
         {
-            OpenNote(file);
+            // A ringing note is already open.
+            if (!_forms.Any(f => string.Equals(f.FilePath, file, StringComparison.OrdinalIgnoreCase))) OpenNote(file);
         }
 
-        if (!FormsLoaded)
+        if (_forms.Count == 0)
         {
             _trayIcon.ShowBalloonTip(3000, "ePostIt", $"No notes found in {DataFolder}", ToolTipIcon.Info);
         }
 
+        _forms.ForEach(f => f.Activate());
         UpdateMenu();
+    }
+
+    /// <summary>
+    /// Keeps the open notes in step with the alarm clock: ringing or not, their alarm as
+    /// saved, and the notes that just went off brought to the front (opened on their own if
+    /// the notes are hidden).
+    /// </summary>
+    private void OnAlarmsChecked(AlarmCheck check)
+    {
+        foreach (var form in _forms.ToList())
+        {
+            form.UpdateAlarm(_alarmClock.AlarmOf(form.FilePath));
+            form.SetRinging(_alarmClock.IsRinging(form.FilePath));
+            // Acknowledged (here or on another computer) while the notes are hidden: hide it too.
+            if (!form.IsRinging && !_notesShown) form.Close();
+        }
+
+        foreach (var file in check.WentOff)
+        {
+            var form = _forms.FirstOrDefault(f => string.Equals(f.FilePath, file, StringComparison.OrdinalIgnoreCase))
+                ?? OpenNote(file, quietly: true);
+            form?.GoOff();
+        }
+
+        if (check.WentOff.Count > 0) AlarmSound.Play();
+        UpdateMenu();
+    }
+
+    /// <summary>The user acknowledged a note or changed its alarm: end startup ringing and check again.</summary>
+    private void OnAlarmHandled(NoteForm form)
+    {
+        _alarmClock.Acknowledge(form.FilePath);
+        _alarmClock.Check();
     }
 
     /// <summary>
@@ -118,7 +157,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
 
         NoteForm? form;
-        if (FormsLoaded)
+        if (_notesShown)
         {
             form = OpenNote(file);
             UpdateMenu();
@@ -145,8 +184,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         return path;
     }
 
-    /// <summary>Loads one note file and shows its form. Returns null if the file can't be read.</summary>
-    private NoteForm? OpenNote(string file)
+    /// <summary>
+    /// Loads one note file and shows its form. Returns null if the file can't be read.
+    /// <paramref name="quietly"/> shows it without taking the keyboard from the current window.
+    /// </summary>
+    private NoteForm? OpenNote(string file, bool quietly = false)
     {
         NoteData? data;
         try
@@ -165,7 +207,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
             return null;
         }
 
-        var form = new NoteForm(file, data);
+        var form = new NoteForm(file, data) { ShowQuietly = quietly };
+        form.SetRinging(_alarmClock.IsRinging(file));
+        form.Acknowledged += (_, _) => OnAlarmHandled(form);
+        form.AlarmChanged += (_, _) => OnAlarmHandled(form);
         // A single form closed on its own (e.g. Alt+F4) is unloaded on its own.
         form.FormClosed += (_, _) =>
         {
@@ -177,10 +222,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
         return form;
     }
 
+    /// <summary>Hides the notes, except ringing ones, which stay until acknowledged.</summary>
     private void HideForms()
     {
+        _notesShown = false;
         // Close() on a shown form also disposes it; FormClosed removes it from the list.
-        foreach (var form in _forms.ToList())
+        foreach (var form in _forms.Where(f => !f.IsRinging).ToList())
         {
             form.Close();
         }
@@ -193,13 +240,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private void UpdateMenu()
     {
-        _showItem.Enabled = !FormsLoaded;
+        _showItem.Enabled = !_notesShown;
     }
 
     protected override void ExitThreadCore()
     {
         _foregroundWatcher.Dispose();
-        HideForms();
+        _alarmClock.Dispose();
+        foreach (var form in _forms.ToList())
+        {
+            form.Close();
+        }
         _trayIcon.Visible = false;
         _trayIcon.Icon?.Dispose();
         _trayIcon.Dispose();

@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using ePostIt.Alarms;
+
 namespace ePostIt.Notes;
 
 /// <summary>
@@ -41,6 +44,7 @@ public partial class NoteForm : Form
         _filePath = filePath;
         _savedMessage = data.Message;
         _savedLocation = new Point(data.Location.Left, data.Location.Top);
+        _alarm = data.Alarm;
 
         Location = _shownLocation = _savedLocation;
         // A saved size outside the limits is clamped to them by the form itself.
@@ -66,10 +70,174 @@ public partial class NoteForm : Form
         ResizeEnd += (_, _) => SaveLocationIfChanged();
 
         SetUpDeleteIcon();
+        SetUpAlarmIcon();
+        SetUpOkButton();
         SetUpColorDots();
         SetUpResizeGrip();
         ApplyColor(data.Color);
+        UpdateAlarmIcon();
     }
+
+    private NoteAlarm? _alarm;
+    private Label _alarmLabel = null!;
+    private Button _okButton = null!;
+
+    /// <summary>Raised after the user acknowledged the ringing note with OK (and it was saved).</summary>
+    public event EventHandler? Acknowledged;
+
+    /// <summary>Raised after the user set, changed or removed the alarm (and it was saved).</summary>
+    public event EventHandler? AlarmChanged;
+
+    /// <summary>Whether the note is ringing: on top of all windows, with its OK button showing.</summary>
+    public bool IsRinging { get; private set; }
+
+    /// <summary>
+    /// Set before the note is first shown to show it without taking the keyboard from
+    /// the window the user is working in (a note that goes off while the notes are hidden).
+    /// </summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool ShowQuietly { get; set; }
+
+    protected override bool ShowWithoutActivation => ShowQuietly;
+
+    /// <summary>Starts or ends ringing.</summary>
+    public void SetRinging(bool ringing)
+    {
+        if (ringing == IsRinging) return;
+        IsRinging = ringing;
+        TopMost = ringing;
+        _okButton.Visible = ringing;
+        if (ringing) _okButton.BringToFront();
+        UpdateAlarmIcon();
+    }
+
+    /// <summary>The alarm went off (again): ring, and come to the front of all windows without taking the keyboard.</summary>
+    public void GoOff()
+    {
+        SetRinging(true);
+        if (IsHandleCreated)
+        {
+            SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+    }
+
+    /// <summary>The note's alarm as its file has it now (it may have changed on another computer).</summary>
+    public void UpdateAlarm(NoteAlarm? alarm)
+    {
+        _alarm = alarm;
+        UpdateAlarmIcon();
+    }
+
+    /// <summary>A bell left of the bin: grey without an alarm, dark with one. Clicking it opens the alarm settings.</summary>
+    private void SetUpAlarmIcon()
+    {
+        _alarmLabel = new Label
+        {
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
+            Bounds = new Rectangle(deleteLabel.Left - deleteLabel.Width - 2, deleteLabel.Top, deleteLabel.Width, deleteLabel.Height),
+            Cursor = Cursors.Hand,
+            Name = "alarmLabel",
+            TextAlign = ContentAlignment.MiddleCenter,
+        };
+        // The "Ringer" (bell) glyph (EA8F; E7ED is the crossed-out "RingerSilent") from the Windows icon font, like the bin.
+        if (deleteLabel.Font.Name is "Segoe Fluent Icons" or "Segoe MDL2 Assets")
+        {
+            _alarmLabel.Font = deleteLabel.Font;
+            _alarmLabel.Text = "\uEA8F";
+        }
+        else
+        {
+            _alarmLabel.Text = "🔔";
+        }
+
+        _alarmLabel.MouseEnter += (_, _) => _alarmLabel.ForeColor = SystemColors.HotTrack;
+        _alarmLabel.MouseLeave += (_, _) => UpdateAlarmIcon();
+        _alarmLabel.Click += (_, _) => EditAlarm();
+        Controls.Add(_alarmLabel);
+        _alarmLabel.BringToFront();
+    }
+
+    private void UpdateAlarmIcon()
+    {
+        _alarmLabel.ForeColor = IsRinging ? Color.Firebrick
+            : _alarm is null ? SystemColors.GrayText
+            : SystemColors.ControlText;
+        toolTip.SetToolTip(_alarmLabel, AlarmDescription());
+    }
+
+    private string AlarmDescription()
+    {
+        if (_alarm is null) return "Set an alarm";
+        if (_alarm.Alarm is StartupAlarm) return "Alarm: when ePostIt starts";
+
+        var now = DateTimeOffset.Now;
+        var next = AlarmSchedule.Next(_alarm.Alarm, _alarm.Since > now ? _alarm.Since : now, TimeZoneInfo.Local);
+        var ringing = IsRinging ? "Ringing. " : "";
+        return next is { } n
+            ? $"{ringing}Next alarm: {n.LocalDateTime:ddd d MMM, t}"
+            : $"{ringing}No more alarm times";
+    }
+
+    /// <summary>The OK button that acknowledges a ringing note, over the bottom strip; hidden otherwise.</summary>
+    private void SetUpOkButton()
+    {
+        const int left = 4;
+        _okButton = new Button
+        {
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Bounds = new Rectangle(left, deleteLabel.Top - 2, _alarmLabel.Left - 2 * left, deleteLabel.Height + 4),
+            Name = "okButton",
+            Text = "OK",
+            UseVisualStyleBackColor = true,
+            Visible = false,
+        };
+        toolTip.SetToolTip(_okButton, "Acknowledge the alarm");
+        _okButton.Click += (_, _) => Acknowledge();
+        Controls.Add(_okButton);
+    }
+
+    private void Acknowledge()
+    {
+        if (_deleted || !IsRinging) return;
+
+        // One-time: done, the note has no alarm. Repeating: count from now. Startup: its
+        // ringing isn't saved, so there is nothing to write.
+        var acknowledged = _alarm?.Alarm switch
+        {
+            OneTimeAlarm => null,
+            StartupAlarm => _alarm,
+            { } => _alarm! with { Since = DateTimeOffset.Now },
+            null => null,
+        };
+        if (acknowledged != _alarm && !TrySave(() => NoteData.SaveAlarm(_filePath, acknowledged))) return;
+
+        _alarm = acknowledged;
+        SetRinging(false);
+        Acknowledged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void EditAlarm()
+    {
+        if (_deleted) return;
+
+        using var dialog = new AlarmDialog(_alarm?.Alarm);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        // A new alarm only counts times after now; saving it also acknowledges a ringing note.
+        var alarm = dialog.Alarm is { } a ? new NoteAlarm(a, DateTimeOffset.Now) : null;
+        if (!TrySave(() => NoteData.SaveAlarm(_filePath, alarm))) return;
+
+        _alarm = alarm;
+        SetRinging(false);
+        AlarmChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static readonly IntPtr HWND_TOPMOST = new(-1);
+    private const uint SWP_NOSIZE = 0x0001, SWP_NOMOVE = 0x0002, SWP_NOACTIVATE = 0x0010, SWP_SHOWWINDOW = 0x0040;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
     private ResizeGrip? _resizeGrip;
 
@@ -153,6 +321,7 @@ public partial class NoteForm : Form
         // The icons sit on top of the textbox, so they take its colour too.
         messageTextBox.BackColor = color;
         deleteLabel.BackColor = color;
+        _alarmLabel.BackColor = color;
         foreach (var dot in _colorDots)
         {
             dot.BackColor = color;

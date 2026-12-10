@@ -11,6 +11,11 @@
     <ApplicationIcon>ePostIt.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <!-- The tests also build internal UI, such as the alarm dialog. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="ePostIt.Tests" />
+  </ItemGroup>
+
   <!-- Also embedded so the tray and the notes can load it in the size they need. -->
   <ItemGroup>
     <EmbeddedResource Include="ePostIt.ico" LogicalName="ePostIt.ico" />

@@ -1,12 +1,17 @@
 {
-  "message": "\r\n\r\n                        SAMPLE POST IT\r\n\r\nand some text here",
+  "message": "\r\n\r\n                        SAMPLE POST IT\r\n\r\nand some text here\r\n\r\n",
   "location": {
-    "left": 1260,
-    "top": 340
+    "left": 1039,
+    "top": 532
   },
   "color": "blue",
   "size": {
-    "width": 277,
-    "height": 202
+    "width": 301,
+    "height": 209
+  },
+  "alarm": {
+    "kind": "oneTime",
+    "at": "2026-12-10T17:58",
+    "since": "2026-12-10T17:56:33+01:00"
   }
 }

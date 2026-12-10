@@ -1,12 +1,20 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using ePostIt.Alarms;
 
 namespace ePostIt.Notes;
 
 /// <summary>The contents of one JSON file in the Data folder.</summary>
 /// <param name="Color">The background colour's name ("yellow", "green" or "blue"); null in files without one, which show as yellow.</param>
 /// <param name="Size">The note's size; null in files without one, which show at the default (smallest) size.</param>
-public sealed record NoteData(string Message, NoteLocation Location, string? Color = null, NoteSize? Size = null)
+/// <param name="Alarm">The note's alarm; null when it has none.</param>
+public sealed record NoteData(
+    string Message,
+    NoteLocation Location,
+    string? Color = null,
+    NoteSize? Size = null,
+    [property: JsonConverter(typeof(NoteAlarmJson.Converter))] NoteAlarm? Alarm = null)
 {
     private static readonly JsonSerializerOptions ReadOptions = new() { PropertyNameCaseInsensitive = true };
     /// <summary>
@@ -37,6 +45,10 @@ public sealed record NoteData(string Message, NoteLocation Location, string? Col
         if (data.Size is { } size)
         {
             json["size"] = new JsonObject { ["width"] = size.Width, ["height"] = size.Height };
+        }
+        if (data.Alarm is { } alarm)
+        {
+            json["alarm"] = NoteAlarmJson.ToJson(alarm);
         }
         using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
         using var writer = new StreamWriter(stream);
@@ -73,6 +85,16 @@ public sealed record NoteData(string Message, NoteLocation Location, string? Col
         {
             ["width"] = size.Width,
             ["height"] = size.Height,
+        });
+
+    /// <summary>
+    /// Sets or (with null) removes the alarm in a note file, leaving every other property as it is.
+    /// </summary>
+    public static void SaveAlarm(string path, NoteAlarm? alarm) =>
+        Update(path, json =>
+        {
+            if (alarm is null) json.Remove("alarm");
+            else json["alarm"] = NoteAlarmJson.ToJson(alarm);
         });
 
     private static void Update(string path, Action<JsonObject> change)

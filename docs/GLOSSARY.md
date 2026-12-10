@@ -41,30 +41,38 @@ Removing a note. The note goes to the Windows Recycle Bin, so it can be restored
 **Note file**:
 Where one note is stored. Users don't work with note files directly; they only see notes.
 
-## Alarms _(planned)_
+## Alarms
 
 **Alarm**:
-A moment set on a note at which that note alone is shown on top of all other windows, even while the other notes are hidden. A note has at most one alarm.
+A moment set on a note at which that note alone is shown on top of all other windows, even while the other notes are hidden. A note has at most one alarm. There are three kinds: one-time, repeating and startup. Its time is the local time of each computer the note is on. A newly set or changed alarm only goes off at times after it was set.
 _Avoid_: Reminder, notification, due date
 
+**Going off**:
+The moment an alarm is reached: its note is shown on top of all other windows and starts ringing, on every computer running ePostIt. Several notes can go off at once; each rings on its own.
+_Avoid_: Firing, triggering
+
+**Ringing**:
+The state of a note whose alarm has gone off and has not been acknowledged yet. A ringing note works like any other note (you can type in it, move it, recolor it or delete it), but it stays on top and is never hidden with the other notes. Deleting a ringing note ends its alarm with it. If its alarm comes due again while it is still ringing, it goes off again, but it stays one ringing that a single acknowledge ends. A note still ringing when ePostIt closes goes off again when ePostIt next starts.
+_Avoid_: Active, alerting
+
 **One-time alarm**:
-An alarm at a single date and time. Once it goes off, the note has no alarm.
+An alarm at a single date and time. Once it is acknowledged, the note has no alarm.
 
 **Repeating alarm**:
-An alarm that goes off every day, every week on a weekday, or every month on a day, at a set time. On a day the month doesn't have, it goes off on the month's last day.
+An alarm that goes off at a set time following a pattern: every day, every week on one or more weekdays, or every month on a day. It always keeps to its pattern: when it is acknowledged doesn't move the next time. On a day the month doesn't have, it goes off on the month's last day.
 _Avoid_: Recurring, periodic
 
 **Startup alarm**:
-An alarm that goes off whenever ePostIt starts.
+An alarm that goes off whenever ePostIt starts, only on the computer where it started; its ringing stays on that computer. Calling up the notes while ePostIt is already running doesn't count.
 _Avoid_: On boot
 
 **Missed alarm**:
-An alarm that was due while ePostIt wasn't running. It goes off once when ePostIt next starts, however many times it was missed.
+An alarm whose time passed without it going off on any computer, because ePostIt wasn't running or the computers were asleep. It goes off once, as soon as ePostIt is running on an awake computer, however many times it was missed.
 
 **Acknowledge**:
-Confirming with OK that you have seen a note whose alarm went off. Until then the note stays on top and is not hidden with the other notes; after it, the note is shown or hidden like the rest, so it hides at once if they are hidden.
+Confirming with OK that you have seen a ringing note, which ends its ringing on every computer. Setting a new alarm on a ringing note acknowledges it too. Each ringing note is acknowledged on its own. After it, the note is shown or hidden like the rest, so it hides at once if they are hidden.
 _Avoid_: Dismiss, snooze
 
-**Start with Windows**:
+**Start with Windows** _(planned)_:
 A setting that makes ePostIt start when you sign in to Windows.
 _Avoid_: Autostart, run at boot
