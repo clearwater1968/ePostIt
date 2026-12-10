@@ -23,6 +23,31 @@ internal sealed class NoteTextBox : TextBox
     /// <summary>The held-back button-down, while we wait to see if it's a click or a drag.</summary>
     private Message? _pendingPress;
 
+    /// <summary>
+    /// How long the button must be held, without dragging, before the move cursor
+    /// shows. A quick click to place the caret then doesn't flash the move cursor.
+    /// </summary>
+    private const int MoveCursorDelayMs = 200;
+
+    private readonly System.Windows.Forms.Timer _moveCursorTimer = new() { Interval = MoveCursorDelayMs };
+
+    public NoteTextBox()
+    {
+        _moveCursorTimer.Tick += (_, _) =>
+        {
+            _moveCursorTimer.Stop();
+            // Still held: while we hold the capture, Windows doesn't reset the cursor
+            // as the mouse moves.
+            if (_pendingPress is not null) Cursor.Current = Cursors.SizeAll;
+        };
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _moveCursorTimer.Dispose();
+        base.Dispose(disposing);
+    }
+
     protected override void WndProc(ref Message m)
     {
         switch (m.Msg)
@@ -30,11 +55,13 @@ internal sealed class NoteTextBox : TextBox
             case WM_LBUTTONDOWN when (ModifierKeys & Keys.Shift) == 0:
                 _pendingPress = m;
                 Capture = true;
+                _moveCursorTimer.Start();
                 return;
 
             case WM_MOUSEMOVE when _pendingPress is Message press:
                 if (MovedPastDragThreshold(press.LParam, m.LParam))
                 {
+                    _moveCursorTimer.Stop();
                     _pendingPress = null;
                     Capture = false;
                     // Let Windows move the form as if its (hidden) title bar was dragged.
@@ -51,13 +78,18 @@ internal sealed class NoteTextBox : TextBox
             case WM_LBUTTONUP when _pendingPress is Message heldPress:
                 // It was a click: replay the press, then the release, so the textbox
                 // focuses and places the caret exactly as it normally would.
+                _moveCursorTimer.Stop();
                 _pendingPress = null;
                 Capture = false;
+                Cursor.Current = Cursor;
                 base.WndProc(ref heldPress);
                 break;
 
-            case WM_CAPTURECHANGED:
+            case WM_CAPTURECHANGED when _pendingPress is not null:
+                // The press was cut short (e.g. another window took the mouse).
+                _moveCursorTimer.Stop();
                 _pendingPress = null;
+                Cursor.Current = Cursor;
                 break;
         }
 
