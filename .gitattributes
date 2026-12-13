@@ -1,0 +1,4 @@
+# Shell scripts run under sh, which chokes on CRLF. Windows checkouts
+# (including the GitHub runner) would otherwise convert them.
+.githooks/* text eol=lf
+*.sh text eol=lf

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Every commit — yours and the agent's — must be formatted, build, and pass
+# the tests. The agent workflow turns this hook on with
+# `git config core.hooksPath .githooks`; run the same command once in your
+# own clone to get it locally.
+set -e
+dotnet format ePostIt.slnx --verify-no-changes
+dotnet build ePostIt.slnx --nologo -v q
+dotnet test ePostIt.slnx --no-build --nologo -v q
