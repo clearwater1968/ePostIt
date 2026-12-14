@@ -33,6 +33,8 @@ name: Agent — Implement A Ticket
 #     label it applies starts no workflow: that hop is `agent:review`, the
 #     label that starts the reviewer.
 #   The `agent:implement` label. Create it once:
+#     ./.github/setup-labels.ps1 creates it, with every other label the
+#     workflows use. Or create it on its own:
 #     gh label create "agent:implement" --color 5319E7 \
 #       --description "Hand this issue to the implementer agent"
 #

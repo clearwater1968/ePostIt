@@ -22,6 +22,8 @@ fresh clone with `git config core.hooksPath .githooks`.
 
 [docs/agents/](./docs/agents/README.md) explains each agent: its trigger,
 output, labels, and how to monitor it. Add a page there for each new agent.
+`.github/setup-labels.ps1` creates every label the workflows use; add a new
+agent's labels to it.
 
 `.github/workflows/agent-implement.yml` builds an issue labelled
 `agent:implement` and opens a draft pull request. It runs Claude Code through

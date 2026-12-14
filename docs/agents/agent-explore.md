@@ -26,10 +26,12 @@ Add the label **`agent:explore`** to an **issue**.
   labelled in the meantime. Runs are never stopped halfway.
 - To try again, add `agent:explore` again.
 
-Create the label once (no workflow can create the label that starts it):
+The label must exist first, and no workflow can create the label that starts
+it. Create it once with the setup script (see
+[Setting up the labels](./README.md#setting-up-the-labels)):
 
 ```powershell
-gh label create "agent:explore" --color 5319E7 --description "The factory explores this ticket"
+./.github/setup-labels.ps1
 ```
 
 ## What the agent reads

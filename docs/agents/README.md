@@ -100,6 +100,22 @@ again, add the label again.
 Only people with write access to the repository can add labels. So only they
 can start an agent.
 
+### Setting up the labels
+
+A new copy of the repository has none of these labels, and no workflow can
+create the label that starts it. Run the setup script once, from the
+repository's folder:
+
+```powershell
+./.github/setup-labels.ps1
+```
+
+It creates every label above, with its colour and description, and updates
+any that already exist, so it is safe to run again. Add `-DryRun` to see what
+it would do without changing anything, and `-Repo OWNER/NAME` to set up
+another repository. It needs the GitHub CLI (`gh`), signed in with an account
+that can manage labels.
+
 ### Two secret keys
 
 The workflows need two secrets, stored in the repository's settings on GitHub:
@@ -181,7 +197,8 @@ comment on the issue or pull request always links to the run.
 
 A new agent follows the same pattern:
 
-1. **A label**, `agent:<name>`. Create it once with `gh label create`.
+1. **A label**, `agent:<name>`. Add it, and any new state label, to
+   `.github/setup-labels.ps1`, and run the script.
 2. **A workflow**, `.github/workflows/agent-<name>.yml`, started by that
    label. Copy the label steps, the folder set-up, the commit check and the
    handling of the secrets from one of the existing workflows.

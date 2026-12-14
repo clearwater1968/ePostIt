@@ -64,6 +64,8 @@ name: Agent — Review A Pull Request
 #     also merges, so it needs Contents and Pull requests read/write, and the
 #     merge passes only the branch protection that token's owner passes.
 #   The `agent:review` label. Create it once:
+#     ./.github/setup-labels.ps1 creates it, with every other label the
+#     workflows use. Or create it on its own:
 #     gh label create "agent:review" --color 5319E7 \
 #       --description "Ask the review workflow to read this pull request"
 #

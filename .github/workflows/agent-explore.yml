@@ -77,6 +77,8 @@ name: Agent — Explore The Tickets
 #     implement needs exactly that, so `agent:implement` goes on with the PAT.
 #   The `agent:explore` label. No workflow can create the label that starts
 #   it. Create it once:
+#     ./.github/setup-labels.ps1 creates it, with every other label the
+#     workflows use. Or create it on its own:
 #     gh label create "agent:explore" --color 5319E7 \
 #       --description "The factory explores this ticket"
 
