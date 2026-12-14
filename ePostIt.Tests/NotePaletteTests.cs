@@ -105,14 +105,14 @@ public sealed class NotePaletteTests : IDisposable
         var (client, dots, others) = OnNoteForm(form => (
             form.ClientRectangle,
             form.Controls.OfType<ColorDot>().Select(d => d.Bounds).ToList(),
-            // The bin and the bell (the note's labels) share the bottom strip with the dots.
-            // (The OK button covers the strip on purpose, and only while the note is ringing.)
+            // The bin, the alarm bell and the acknowledge bell (the note's labels) share the
+            // bottom strip with the dots. The acknowledge bell shows only while the note is ringing.
             form.Controls.OfType<Label>()
                 .Select(c => (c.Text, c.Bounds))
                 .ToList()));
 
         Assert.Equal(4, dots.Count);
-        Assert.Equal(2, others.Count);
+        Assert.Equal(3, others.Count);
         Assert.All(dots, dot => Assert.True(client.Contains(dot), $"Dot {dot} is outside the note {client}."));
         foreach (var dot in dots)
         {

@@ -70,7 +70,7 @@ _Avoid_: On boot
 An alarm whose time passed without it going off on any computer, because ePostIt wasn't running or the computers were asleep. It goes off once, as soon as ePostIt is running on an awake computer, however many times it was missed.
 
 **Acknowledge**:
-Confirming with OK that you have seen a ringing note, which ends its ringing on every computer. Setting a new alarm on a ringing note acknowledges it too. Each ringing note is acknowledged on its own. After it, the note is shown or hidden like the rest, so it hides at once if they are hidden.
+Confirming that you have seen a ringing note by clicking its filled red bell, which ends its ringing on every computer. Setting a new alarm on a ringing note acknowledges it too. Each ringing note is acknowledged on its own. After it, the note is shown or hidden like the rest, so it hides at once if they are hidden.
 _Avoid_: Dismiss, snooze
 
 **Start with Windows** _(planned)_:
