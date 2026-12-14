@@ -6,7 +6,7 @@ using ePostIt.Alarms;
 namespace ePostIt.Notes;
 
 /// <summary>The contents of one JSON file in the Data folder.</summary>
-/// <param name="Color">The background colour's name ("yellow", "green", "blue" or "pink"); null in files without one, which show as yellow.</param>
+/// <param name="Color">The background colour's name ("yellow", "green", "blue" or "pink"), in any case; null in files without one, which show as yellow. Any save writes a palette name back in lowercase.</param>
 /// <param name="Size">The note's size; null in files without one, which show at the default (smallest) size.</param>
 /// <param name="Alarm">The note's alarm; null when it has none.</param>
 public sealed record NoteData(
@@ -101,6 +101,14 @@ public sealed record NoteData(
     {
         var json = JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? new JsonObject();
         change(json);
+        // A palette colour written in another case ("Pink") is saved back by its own name.
+        // An unknown one is left as it is, though it shows as yellow.
+        if (json["color"] is JsonValue value && value.TryGetValue(out string? color)
+            && NoteColors.Normalize(color) is var name
+            && string.Equals(name, color, StringComparison.OrdinalIgnoreCase))
+        {
+            json["color"] = name;
+        }
         File.WriteAllText(path, json.ToJsonString(WriteOptions));
     }
 }

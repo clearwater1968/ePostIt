@@ -28,7 +28,7 @@ public sealed class NotePaletteTests : IDisposable
     [InlineData("pink")]
     [InlineData("Pink")]
     [InlineData("PINK")]
-    public void Note_file_with_pink_in_any_case_loads_as_a_pink_note(string color)
+    public void Pink_read_from_a_note_file_in_any_case_is_the_pink_color(string color)
     {
         var file = Path.Combine(_folder, "note.json");
         File.WriteAllText(file, $$"""{ "message": "hi", "location": { "left": 0, "top": 0 }, "color": "{{color}}" }""");
@@ -37,6 +37,30 @@ public sealed class NotePaletteTests : IDisposable
 
         Assert.Equal("pink", NoteColors.Normalize(loaded.Color));
         Assert.Equal(Color.FromArgb(250, 205, 225), NoteColors.FromName(loaded.Color));
+    }
+
+    [Theory]
+    [InlineData("Pink")]
+    [InlineData("PINK")]
+    public void Note_file_with_pink_in_another_case_is_saved_back_as_pink(string color)
+    {
+        var file = Path.Combine(_folder, "note.json");
+        File.WriteAllText(file, $$"""{ "message": "hi", "location": { "left": 0, "top": 0 }, "color": "{{color}}" }""");
+
+        NoteData.SaveLocation(file, new NoteLocation(5, 5));
+
+        Assert.Equal("pink", NoteData.Load(file)!.Color);
+    }
+
+    [Fact]
+    public void Note_file_with_an_unknown_color_keeps_it_when_saved()
+    {
+        var file = Path.Combine(_folder, "note.json");
+        File.WriteAllText(file, """{ "message": "hi", "location": { "left": 0, "top": 0 }, "color": "Purple" }""");
+
+        NoteData.SaveMessage(file, "bye");
+
+        Assert.Equal("Purple", NoteData.Load(file)!.Color);
     }
 
     [Fact]
@@ -81,11 +105,10 @@ public sealed class NotePaletteTests : IDisposable
         var (client, dots, others) = OnNoteForm(form => (
             form.ClientRectangle,
             form.Controls.OfType<ColorDot>().Select(d => d.Bounds).ToList(),
-            // The bin and the bell share the bottom strip with the dots. (The OK button covers
-            // the strip on purpose, and only while the note is ringing.)
-            form.Controls.Cast<Control>()
-                .Where(c => c.Name is "deleteLabel" or "alarmLabel")
-                .Select(c => (c.Name, c.Bounds))
+            // The bin and the bell (the note's labels) share the bottom strip with the dots.
+            // (The OK button covers the strip on purpose, and only while the note is ringing.)
+            form.Controls.OfType<Label>()
+                .Select(c => (c.Text, c.Bounds))
                 .ToList()));
 
         Assert.Equal(4, dots.Count);
