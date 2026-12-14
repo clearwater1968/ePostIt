@@ -71,7 +71,7 @@ public partial class NoteForm : Form
 
         SetUpDeleteIcon();
         SetUpAlarmIcon();
-        SetUpOkButton();
+        SetUpAcknowledgeIcon();
         SetUpColorDots();
         SetUpResizeGrip();
         ApplyColor(data.Color);
@@ -80,15 +80,15 @@ public partial class NoteForm : Form
 
     private NoteAlarm? _alarm;
     private Label _alarmLabel = null!;
-    private Button _okButton = null!;
+    private Label _acknowledgeLabel = null!;
 
-    /// <summary>Raised after the user acknowledged the ringing note with OK (and it was saved).</summary>
+    /// <summary>Raised after the user acknowledged the ringing note with its red bell (and it was saved).</summary>
     public event EventHandler? Acknowledged;
 
     /// <summary>Raised after the user set, changed or removed the alarm (and it was saved).</summary>
     public event EventHandler? AlarmChanged;
 
-    /// <summary>Whether the note is ringing: on top of all windows, with its OK button showing.</summary>
+    /// <summary>Whether the note is ringing: on top of all windows, with its red acknowledge bell showing.</summary>
     public bool IsRinging { get; private set; }
 
     /// <summary>
@@ -106,8 +106,7 @@ public partial class NoteForm : Form
         if (ringing == IsRinging) return;
         IsRinging = ringing;
         TopMost = ringing;
-        _okButton.Visible = ringing;
-        if (ringing) _okButton.BringToFront();
+        _acknowledgeLabel.Visible = ringing;
         UpdateAlarmIcon();
     }
 
@@ -159,8 +158,7 @@ public partial class NoteForm : Form
 
     private void UpdateAlarmIcon()
     {
-        _alarmLabel.ForeColor = IsRinging ? Color.Firebrick
-            : _alarm is null ? SystemColors.GrayText
+        _alarmLabel.ForeColor = _alarm is null ? SystemColors.GrayText
             : SystemColors.ControlText;
         toolTip.SetToolTip(_alarmLabel, AlarmDescription());
     }
@@ -178,22 +176,45 @@ public partial class NoteForm : Form
             : $"{ringing}No more alarm times";
     }
 
-    /// <summary>The OK button that acknowledges a ringing note, over the bottom strip; hidden otherwise.</summary>
-    private void SetUpOkButton()
+    /// <summary>
+    /// The filled red bell left of the alarm bell that acknowledges a ringing note; hidden otherwise.
+    /// Its fill and colour tell it apart from the outline alarm bell, which still opens the alarm settings.
+    /// </summary>
+    private void SetUpAcknowledgeIcon()
     {
-        const int left = 4;
-        _okButton = new Button
+        _acknowledgeLabel = new Label
         {
-            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
-            Bounds = new Rectangle(left, deleteLabel.Top - 2, _alarmLabel.Left - 2 * left, deleteLabel.Height + 4),
-            Name = "okButton",
-            Text = "OK",
-            UseVisualStyleBackColor = true,
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
+            Bounds = new Rectangle(_alarmLabel.Left - _alarmLabel.Width - 2, _alarmLabel.Top, _alarmLabel.Width, _alarmLabel.Height),
+            Cursor = Cursors.Hand,
+            ForeColor = Color.Firebrick,
+            Name = "acknowledgeLabel",
+            TextAlign = ContentAlignment.MiddleCenter,
             Visible = false,
         };
-        toolTip.SetToolTip(_okButton, "Acknowledge the alarm");
-        _okButton.Click += (_, _) => Acknowledge();
-        Controls.Add(_okButton);
+        // "MobNotificationBellFilled" (F2A5) exists only in Segoe Fluent Icons; MDL2 has no filled
+        // bell, so there it is the outline "Ringer" (EA8F), still red.
+        switch (deleteLabel.Font.Name)
+        {
+            case "Segoe Fluent Icons":
+                _acknowledgeLabel.Font = deleteLabel.Font;
+                _acknowledgeLabel.Text = "\uF2A5";
+                break;
+            case "Segoe MDL2 Assets":
+                _acknowledgeLabel.Font = deleteLabel.Font;
+                _acknowledgeLabel.Text = "\uEA8F";
+                break;
+            default:
+                _acknowledgeLabel.Text = "🔔";
+                break;
+        }
+
+        toolTip.SetToolTip(_acknowledgeLabel, "Acknowledge the alarm");
+        _acknowledgeLabel.MouseEnter += (_, _) => _acknowledgeLabel.ForeColor = SystemColors.HotTrack;
+        _acknowledgeLabel.MouseLeave += (_, _) => _acknowledgeLabel.ForeColor = Color.Firebrick;
+        _acknowledgeLabel.Click += (_, _) => Acknowledge();
+        Controls.Add(_acknowledgeLabel);
+        _acknowledgeLabel.BringToFront();
     }
 
     private void Acknowledge()
@@ -322,6 +343,7 @@ public partial class NoteForm : Form
         messageTextBox.BackColor = color;
         deleteLabel.BackColor = color;
         _alarmLabel.BackColor = color;
+        _acknowledgeLabel.BackColor = color;
         foreach (var dot in _colorDots)
         {
             dot.BackColor = color;
