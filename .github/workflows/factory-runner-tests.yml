@@ -1,0 +1,41 @@
+name: Factory — Runner Tests
+
+# Runs the tests for .factory/run-agent.cs, the program the agent workflows
+# use to start Claude Code. They sit outside ePostIt.slnx, so neither the
+# pre-commit hook nor `dotnet test` runs them; this workflow does.
+#
+# The tests replay a recorded Claude Code stream through a fake `claude`
+# (.factory/test/fake-claude.cmd). They call no model, need no secrets, and
+# cost nothing. Windows only, like the runner it tests.
+
+on:
+  push:
+    paths:
+      - ".factory/**"
+      - ".github/workflows/factory-runner-tests.yml"
+  pull_request:
+    paths:
+      - ".factory/**"
+      - ".github/workflows/factory-runner-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-tests:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Run the runner tests
+        run: dotnet run .factory/test/run-agent.tests.cs

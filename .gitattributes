@@ -2,3 +2,5 @@
 # (including the GitHub runner) would otherwise convert them.
 .githooks/* text eol=lf
 *.sh text eol=lf
+# cmd.exe misreads some batch files with LF endings.
+*.cmd text eol=crlf

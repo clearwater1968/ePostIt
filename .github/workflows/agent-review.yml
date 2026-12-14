@@ -1,0 +1,328 @@
+name: Agent — Review A Pull Request
+
+# Ported from the AiHeros software factory, for a .NET WinForms
+# repository. It reviews what agent-implement.yml built (or any same-repo PR).
+#
+# WHAT TRIGGERS IT
+#   Someone puts the `agent:review` label on a pull request.
+#
+# THE POINT OF THIS FILE: IT IS MEMORY-LESS
+#   This workflow shares nothing with the implementer run: no session, no
+#   transcript, no scratch files. It starts from a cold checkout and three
+#   primary sources it fetches itself:
+#
+#     1. the diff              — what actually changed
+#     2. CODING_STANDARDS.md   — the rules, at the repo root
+#     3. the originating issue — what was asked for, read from the ticket the
+#                                PR closes, not from the PR description
+#
+#   That independence is the whole value. A reviewer that never saw the
+#   implementer's reasoning cannot be argued into the same shortcut.
+#
+# THE AGENT
+#   Claude Code (the native build), started by .factory/run-agent.cs with the
+#   prompt in .factory/review/prompt.md. The prompt hands it the repo's own
+#   code-review skill. Its unfixed findings come back as JSON shaped by
+#   .factory/review/review-schema.json, and .factory/review/build-review.cs
+#   turns them into one GitHub review with inline comments.
+#
+# IT FIXES WHAT IT CAN
+#   It fixes every finding it can, as commits on the PR's branch, and leaves
+#   the rest as inline comments on their file and line. The workflow pushes
+#   the commits, never forced. If someone pushed to the branch during the run,
+#   GitHub rejects the push, and the commits go to a new branch,
+#   `<pr branch>-<run id>`, opened as a draft PR against the same base. The
+#   original PR gets `agent:blocked`, because a person has to pick which to
+#   keep.
+#
+# HOW IT ENDS: THE PR GOES READY
+#   Once a verdict is posted, somebody has read the PR, so the last step marks
+#   it ready for review — on a fail as well as a pass. Ready is not approved.
+#   The merge is still yours.
+#
+# WHAT IT NEEDS
+#   secrets.CLAUDE_CODE_OAUTH_TOKEN — the agent's auth token.
+#   secrets.FACTORY_PAT — the factory's one token, as in agent-implement.yml.
+#     Only the steps that call GitHub get it; the agent's step does not.
+#   The `agent:review` label. Create it once:
+#     gh label create "agent:review" --color 5319E7 \
+#       --description "Ask the review workflow to read this pull request"
+#
+# A CAUTION THAT COMES WITH IT
+#   `pull_request` (not `pull_request_target`), so a PR from a fork runs with
+#   a read-only token and no secrets, and fails at its first `gh` call. This
+#   workflow will not review a fork PR. Reviewing a stranger's code with a
+#   writable token is how a factory gets robbed.
+
+on:
+  pull_request:
+    types: [labeled]
+
+# A ceiling on the GITHUB_TOKEN, which only checks the code out.
+permissions:
+  contents: read
+
+# One review per PR, never cancelled: a cancelled review would lose the
+# commits it made. Every other label gets a throwaway group of its own.
+concurrency:
+  group: ${{ github.event.label.name == 'agent:review' && format('agent-review-{0}', github.event.pull_request.number) || format('ignore-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.event.label.name == 'agent:review'
+    # The tests the pre-commit hook runs target net10.0-windows.
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    # Every script below is bash. Windows runners default to PowerShell.
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BRANCH: ${{ github.event.pull_request.head.ref }}
+      # Where the fixes go if the push to BRANCH is rejected. New every run.
+      FALLBACK_BRANCH: ${{ github.event.pull_request.head.ref }}-${{ github.run_id }}
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      - name: Transition labels
+        # The trigger comes off, so putting it back on is how you retry.
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          gh label create "agent:in-progress" --color FBCA04 \
+            --description "An agent is working on this right now" || true
+          gh label create "agent:blocked" --color B60205 \
+            --description "An agent run failed here. Its comment says how to retry" || true
+          gh pr edit "$PR_NUMBER" --remove-label "agent:review" || true
+          gh pr edit "$PR_NUMBER" --remove-label "agent:blocked" || true
+          gh pr edit "$PR_NUMBER" --add-label "agent:in-progress"
+
+      - name: Checkout the pull request
+        uses: actions/checkout@v4
+        with:
+          # The PR's head, so the review's fixes are commits on top of it.
+          # Full history: the review diffs it against the base.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up the factory folder
+        # On Windows `/tmp` is one folder to Git Bash and another to Windows
+        # programs (.NET, claude.exe), so this is one path all of them read
+        # the same way.
+        run: |
+          set -euo pipefail
+          dir="$(cygpath -m "$RUNNER_TEMP")/factory"
+          mkdir -p "$dir/evidence"
+          echo "FACTORY_DIR=$dir" >> "$GITHUB_ENV"
+
+      - name: Collect the three primary sources
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          # 1. The diff: the agent takes it against `origin/$BASE_REF`.
+          # 2. The standards: CODING_STANDARDS.md, in the checkout.
+          # 3. The spec: whatever issue this PR closes, found in the PR body.
+          #    No `Closes #n` means the Spec axis reports "no spec available".
+          gh pr view "$PR_NUMBER" --json body --jq .body > "$FACTORY_DIR/pr-body.md"
+          issue=$(grep -oiE '(closes|fixes|resolves) #[0-9]+' "$FACTORY_DIR/pr-body.md" \
+            | head -n1 | grep -oE '[0-9]+' || true)
+          if [ -n "$issue" ]; then
+            gh issue view "$issue" --json number,title,body \
+              --jq '"# Ticket #" + (.number|tostring) + ": " + .title + "\n\n" + .body' \
+              > "$FACTORY_DIR/review-spec.md"
+          else
+            echo "No spec available: this PR does not say which ticket it closes." \
+              > "$FACTORY_DIR/review-spec.md"
+          fi
+          cat "$FACTORY_DIR/review-spec.md"
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build once
+        # Restores the packages, so the agent's first commit through the hook
+        # is not also the slow one.
+        run: dotnet build ePostIt.slnx --nologo
+
+      - name: Install Claude Code
+        # The native build: one claude.exe, no Node.
+        shell: pwsh
+        run: |
+          irm https://claude.ai/install.ps1 | iex
+          "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Check Claude Code is on the PATH
+        run: claude --version
+
+      - name: Open the branch
+        run: |
+          set -euo pipefail
+          git config user.name "agent-factory[bot]"
+          git config user.email "agent-factory[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          # Every commit the agent makes goes through the pre-commit hook.
+          git config core.hooksPath .githooks
+          [ -f .githooks/pre-commit ] || {
+            echo "::error::.githooks/pre-commit is missing, so the agent's commits would go unchecked."
+            exit 1
+          }
+
+      - name: Review the pull request
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        # PR_NUMBER, BRANCH, BASE_REF and FACTORY_DIR, which the prompt uses,
+        # are already in the environment.
+        run: |
+          dotnet run .factory/run-agent.cs -- .factory/review/prompt.md \
+            --schema .factory/review/review-schema.json \
+            --output "$FACTORY_DIR/review-answer.json"
+
+      - name: Build the inline review
+        # Drops every comment outside the diff (GitHub rejects the whole
+        # review for one) and writes the request body for the reviews API.
+        run: |
+          dotnet run .factory/review/build-review.cs -- \
+            "$FACTORY_DIR/review-answer.json" "$FACTORY_DIR/review-comments.json"
+
+      - name: Push the review's fixes
+        id: push
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::warning::The review left uncommitted changes. Only its commits are pushed."
+            git status --short
+          fi
+          if [ "$(git rev-parse HEAD)" = "$HEAD_SHA" ]; then
+            echo "The review made no commits. Nothing to push."
+            exit 0
+          fi
+          git log --oneline "$HEAD_SHA..HEAD"
+          # The token exists for these commands. Hooks are off, so nothing
+          # the PR or the agent wrote runs while it does.
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          push_to() {
+            git -c core.hooksPath=/dev/null \
+              -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+              push "https://github.com/${GH_REPO}.git" "HEAD:refs/heads/$1"
+          }
+          # Not a force push: if someone pushed to the branch during the run,
+          # this is rejected.
+          if push_to "$BRANCH"; then
+            exit 0
+          fi
+          # Rejected. Never force it, and never lose the fixes.
+          echo "::warning::The push to $BRANCH was rejected. Pushing the fixes to $FALLBACK_BRANCH instead."
+          push_to "$FALLBACK_BRANCH"
+          echo "fallback=true" >> "$GITHUB_OUTPUT"
+
+      - name: Open a pull request for the rejected push
+        id: fallback
+        if: steps.push.outputs.fallback == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          {
+            echo "The \`agent:review\` run on #${PR_NUMBER} committed fixes on top of \`${BRANCH}\`,"
+            echo "but \`${BRANCH}\` moved during the run and the push was rejected. These are those fixes,"
+            echo "so they are not lost. Keep this PR or #${PR_NUMBER}, and close the other."
+            echo ""
+            echo "Built unattended by [this run](${RUN_URL})."
+          } > "$FACTORY_DIR/review-fallback.md"
+          url="$(gh pr create \
+            --draft \
+            --base "$BASE_REF" \
+            --head "$FALLBACK_BRANCH" \
+            --title "$(gh pr view "$PR_NUMBER" --json title --jq .title) (review run ${RUN_ID})" \
+            --body-file "$FACTORY_DIR/review-fallback.md")"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "number=${url##*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Post the verdict on the pull request
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          FALLBACK: ${{ steps.push.outputs.fallback }}
+          FALLBACK_URL: ${{ steps.fallback.outputs.url }}
+        run: |
+          set -euo pipefail
+          verdict="$FACTORY_DIR/review-verdict.md"
+          [ -s "$verdict" ] || \
+            echo "The review run produced no verdict. See the logs. Re-add \`agent:review\` to retry." \
+              > "$verdict"
+          if [ "$FALLBACK" = "true" ]; then
+            {
+              echo ""
+              echo "The push of this review's fixes to \`$BRANCH\` was **rejected**: the branch moved during this run. Nothing was force-pushed."
+              echo "The fixes are on \`$FALLBACK_BRANCH\`${FALLBACK_URL:+, opened as ${FALLBACK_URL}}. Labelled \`agent:blocked\`: keep one of the two PRs."
+            } >> "$verdict"
+          fi
+          {
+            echo ""
+            echo "---"
+            echo ""
+            echo "Reviewed by the review workflow — [logs](${RUN_URL}). This run"
+            echo "saw the diff, the standards and the ticket, and nothing else."
+          } >> "$verdict"
+          # nullglob: no screenshots means no --attach.
+          shopt -s nullglob
+          attach=()
+          for png in "$FACTORY_DIR"/evidence/*.png; do attach+=(--attach "$png"); done
+          gh pr comment "$PR_NUMBER" --body-file "$verdict" "${attach[@]}"
+
+      - name: Post the inline comments
+        # One review, event COMMENT. They go where the fixes went: the
+        # fallback PR if the push was rejected.
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          TARGET: ${{ steps.fallback.outputs.number || github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          review="$FACTORY_DIR/review-comments.json"
+          # tr: jq on Windows can end its output with a carriage return.
+          if [ "$(jq '.comments | length' "$review" | tr -d '\r')" -eq 0 ]; then
+            echo "No inline comments: the review fixed or passed everything."
+            exit 0
+          fi
+          gh api --method POST "repos/$GH_REPO/pulls/$TARGET/reviews" \
+            --input "$review" --silent
+
+      - name: Mark the pull request ready
+        # No `always()`: if the agent broke, nobody has read the PR, so it
+        # stays a draft. It goes ready only when a real verdict was posted,
+        # which the verdict's own `## Standards:` heading tells apart.
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: |
+          set -euo pipefail
+          if grep -q '## Standards:' "$FACTORY_DIR/review-verdict.md"; then
+            gh pr ready "$PR_NUMBER"
+          else
+            echo "No verdict, so the PR stays a draft."
+          fi
+
+      - name: Mark blocked on failure or a rejected push
+        if: failure() || steps.push.outputs.fallback == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh pr edit "$PR_NUMBER" --add-label "agent:blocked" || true
+
+      - name: Always remove in-progress
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+        run: gh pr edit "$PR_NUMBER" --remove-label "agent:in-progress" || true

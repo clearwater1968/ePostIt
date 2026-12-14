@@ -2,13 +2,17 @@
 // workflows in .github/workflows call it; it replaces the Sandcastle
 // (Node) runner the factory was ported from.
 //
-//   dotnet run .factory/run-agent.cs -- <prompt.md>
+//   dotnet run .factory/run-agent.cs -- <prompt.md> [--schema <schema.json> --output <answer.json>]
 //
 // A .NET 10 file-based app: no project file, and outside ePostIt.slnx, so the
 // app's build and `dotnet format` never see it.
 //
 // - Every {{NAME}} in the prompt is replaced with the environment variable
 //   NAME. A missing one stops the run before the agent starts.
+// - With --schema, the agent ends by answering in JSON that matches that JSON
+//   Schema (Claude Code's --json-schema validates it), and the answer is
+//   written to --output. No answer is a failed run. The schema's
+//   "description"s are what tell the agent what to put in each field.
 // - CLAUDE_MODEL picks the model (default claude-opus-5-5). CLAUDE_PATH points
 //   at the claude executable when it is not on the PATH.
 // - The agent runs with its permission checks skipped, so it can use any tool
@@ -25,9 +29,21 @@ using System.Text.RegularExpressions;
 
 Console.OutputEncoding = new UTF8Encoding(false);
 
-if (args.Length != 1)
+string? promptFile = null, schemaFile = null, outputFile = null;
+for (var i = 0; i < args.Length; i++)
 {
-    Console.Error.WriteLine("Usage: dotnet run .factory/run-agent.cs -- <prompt.md>");
+    switch (args[i])
+    {
+        case "--schema" when i + 1 < args.Length: schemaFile = args[++i]; break;
+        case "--output" when i + 1 < args.Length: outputFile = args[++i]; break;
+        case var arg when promptFile is null && !arg.StartsWith("--"): promptFile = arg; break;
+        default: promptFile = null; i = args.Length; break;
+    }
+}
+if (promptFile is null || (schemaFile is null) != (outputFile is null))
+{
+    Console.Error.WriteLine(
+        "Usage: dotnet run .factory/run-agent.cs -- <prompt.md> [--schema <schema.json> --output <answer.json>]");
     return 2;
 }
 
@@ -41,7 +57,7 @@ if (Environment.GetEnvironmentVariable("CI") == "true"
 }
 
 var missing = new SortedSet<string>();
-var prompt = Regex.Replace(File.ReadAllText(args[0]), @"\{\{(\w+)\}\}", match =>
+var prompt = Regex.Replace(File.ReadAllText(promptFile), @"\{\{(\w+)\}\}", match =>
 {
     var name = match.Groups[1].Value;
     var value = Environment.GetEnvironmentVariable(name);
@@ -50,8 +66,16 @@ var prompt = Regex.Replace(File.ReadAllText(args[0]), @"\{\{(\w+)\}\}", match =>
 });
 if (missing.Count > 0)
 {
-    Console.Error.WriteLine($"Missing required env var: {string.Join(", ", missing)} (used in {args[0]})");
+    Console.Error.WriteLine($"Missing required env var: {string.Join(", ", missing)} (used in {promptFile})");
     return 1;
+}
+
+// Minified, because it goes on the command line.
+string? schema = null;
+if (schemaFile is not null)
+{
+    using var schemaDoc = JsonDocument.Parse(File.ReadAllText(schemaFile));
+    schema = Json(schemaDoc.RootElement, indented: false);
 }
 
 var model = Environment.GetEnvironmentVariable("CLAUDE_MODEL") is { Length: > 0 } m ? m : "claude-opus-5-5";
@@ -70,8 +94,13 @@ foreach (var arg in new[]
 {
     start.ArgumentList.Add(arg);
 }
+if (schema is not null)
+{
+    start.ArgumentList.Add("--json-schema");
+    start.ArgumentList.Add(schema);
+}
 
-Console.WriteLine($"[run-agent] {args[0]} with {model}");
+Console.WriteLine($"[run-agent] {promptFile} with {model}");
 using var claude = Process.Start(start) ?? throw new InvalidOperationException("Could not start claude.");
 
 // The prompt goes in on stdin: no command-line length limit, no quoting.
@@ -80,6 +109,7 @@ claude.StandardInput.Close();
 
 var failed = false;
 var sawResult = false;
+string? answer = null; // the result's structured_output, when there is a schema
 while (await claude.StandardOutput.ReadLineAsync() is { } line)
 {
     switch (Report(line))
@@ -92,10 +122,24 @@ await claude.WaitForExitAsync();
 
 if (claude.ExitCode != 0) Console.Error.WriteLine($"[run-agent] claude exited with code {claude.ExitCode}.");
 if (!sawResult) Console.Error.WriteLine("[run-agent] claude ended without a result.");
+if (outputFile is not null && !failed && sawResult)
+{
+    if (answer is null)
+    {
+        Console.Error.WriteLine("[run-agent] The agent gave no structured answer.");
+        failed = true;
+    }
+    else
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputFile))!);
+        File.WriteAllText(outputFile, answer);
+        Console.WriteLine($"[run-agent] Answer written to {outputFile}.");
+    }
+}
 return claude.ExitCode != 0 || failed || !sawResult ? 1 : 0;
 
 // One line of Claude Code's stream-json output, printed for a person.
-static Outcome Report(string line)
+Outcome Report(string line)
 {
     JsonDocument doc;
     try
@@ -144,6 +188,11 @@ static Outcome Report(string line)
                 var turns = root.TryGetProperty("num_turns", out var n) ? n.GetInt32() : 0;
                 Console.WriteLine(
                     $"[result] {Text(root, "subtype")}: {turns} turns, {seconds:0}s, ${cost:0.00}");
+                if (root.TryGetProperty("structured_output", out var structured)
+                    && structured.ValueKind == JsonValueKind.Object)
+                {
+                    answer = Json(structured, indented: true);
+                }
                 return error ? Outcome.Failed : Outcome.Succeeded;
         }
         return Outcome.None;
@@ -186,6 +235,23 @@ static string Clip(string text, int max)
 {
     var oneLine = text.ReplaceLineEndings(" ⏎ ");
     return oneLine.Length <= max ? oneLine : oneLine[..max] + "…";
+}
+
+static string Json(JsonElement element, bool indented)
+{
+    using var buffer = new MemoryStream();
+    // Relaxed escaping keeps quotes, < and accented letters readable. The
+    // output is a file and a command-line argument, never HTML.
+    var options = new JsonWriterOptions
+    {
+        Indented = indented,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+    using (var writer = new Utf8JsonWriter(buffer, options))
+    {
+        element.WriteTo(writer);
+    }
+    return Encoding.UTF8.GetString(buffer.ToArray());
 }
 
 enum Outcome { None, Succeeded, Failed }

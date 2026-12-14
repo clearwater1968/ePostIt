@@ -25,3 +25,18 @@ fresh clone with `git config core.hooksPath .githooks`.
 `.factory/run-agent.cs`, a .NET file-based app
 (`dotnet run .factory/run-agent.cs -- <prompt.md>`), with the prompt in
 `.factory/implement/prompt.md`.
+
+`.github/workflows/agent-review.yml` reviews a pull request labelled
+`agent:review`: it fixes what it can as commits, posts a verdict and inline
+comments, and marks the PR ready. Its prompt, answer schema and the script
+that turns the answer into a GitHub review are in `.factory/review/`. The
+runner's `--schema <schema.json> --output <answer.json>` is how an agent
+returns structured output.
+
+After changing `run-agent.cs`, run its tests from the repository root:
+`dotnet run .factory/test/run-agent.tests.cs`. They replay a recorded Claude
+Code stream through a fake `claude`, so they call no model and cost nothing.
+The pre-commit hook does not run them;
+`.github/workflows/factory-runner-tests.yml` does, on every push or pull
+request that changes `.factory/`. See
+[docs/factory-runner-tests.md](./docs/factory-runner-tests.md).

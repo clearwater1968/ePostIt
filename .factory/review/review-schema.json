@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "The review's inline comments: the findings the review left unfixed. The workflow posts each one as an inline comment on the pull request, on its file and line.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["comments"],
+  "properties": {
+    "comments": {
+      "description": "One entry per finding you left unfixed. Empty is fine.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "line", "body"],
+        "properties": {
+          "path": {
+            "description": "The file, relative to the repository root, with forward slashes.",
+            "type": "string",
+            "minLength": 1
+          },
+          "line": {
+            "description": "A line in the file as it is now, inside a hunk of the diff against the base. A comment outside the hunks is dropped.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "body": {
+            "description": "The finding, in Markdown: the rule or spec line it breaks, and what to do instead.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}
