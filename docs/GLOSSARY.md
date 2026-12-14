@@ -25,7 +25,7 @@ A note's background color, chosen by name from the palette. A note with no color
 _Avoid_: Background, theme
 
 **Palette**:
-The set of colors a note can have. For now it is fixed (yellow, green, blue); later the user may be able to set it.
+The set of colors a note can have. For now it is fixed (yellow, green, blue, pink); later the user may be able to set it.
 
 **Shown / Hidden**:
 The two states of the notes. Today all notes are shown or hidden together; a single note may be shown on its own in the future.

@@ -272,7 +272,7 @@ public partial class NoteForm : Form
     private readonly List<ColorDot> _colorDots = [];
 
     /// <summary>
-    /// Three colour dots in the bottom-left corner, opposite the bin. Clicking one sets
+    /// One colour dot per palette colour in the bottom-left corner, opposite the bin. Clicking one sets
     /// the note's background and saves the choice to the JSON file.
     /// </summary>
     private void SetUpColorDots()
