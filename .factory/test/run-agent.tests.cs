@@ -134,6 +134,65 @@ Test("Without exactly one prompt file it prints the usage", () =>
     Expect(run.Stderr.Contains("Usage:"), $"stderr was \"{run.Stderr.Trim()}\"");
 });
 
+// --schema: the review workflow's structured answer. Claude Code validates
+// the answer against the schema and returns it as the result's
+// structured_output; the runner writes it to --output.
+var schemaFile = Path.Combine(work, "schema.json");
+File.WriteAllText(schemaFile, """
+    {
+      "type": "object",
+      "required": ["comments"],
+      "properties": { "comments": { "type": "array" } }
+    }
+    """);
+string[] WithAnswer(string answer) => recorded.Select(l => l.Contains("\"type\":\"result\"")
+    ? l.Replace("\"type\":\"result\"", $"\"structured_output\":{answer},\"type\":\"result\"")
+    : l).ToArray();
+
+Test("With --schema claude gets the schema, minified, and the answer is written to --output", () =>
+{
+    var output = Path.Combine(work, "answer-written", "answer.json");
+    var run = Run(
+        stream: WithAnswer("""{"comments":[{"path":"a.cs","line":3,"body":"Rename it."}]}"""),
+        extraArgs: ["--schema", schemaFile, "--output", output]);
+    Expect(run.ExitCode == 0, $"exit code {run.ExitCode}, expected 0; stderr \"{run.Stderr.Trim()}\"");
+    Expect(run.Args.Contains("--json-schema"), $"claude got the arguments \"{run.Args.Trim()}\"");
+    Expect(run.Args.Contains("required") && !run.Args.Trim().Contains('\n'),
+        $"the schema did not reach claude on one line: \"{run.Args.Trim()}\"");
+    Expect(File.Exists(output), "no answer file");
+    var written = File.Exists(output) ? File.ReadAllText(output) : "";
+    Expect(written.Contains("\"path\": \"a.cs\"") && written.Contains("\"body\": \"Rename it.\""),
+        $"the answer file was \"{written}\"");
+});
+
+Test("With --schema a run that gives no structured answer fails", () =>
+{
+    var output = Path.Combine(work, "no-answer", "answer.json");
+    var run = Run(stream: recorded, extraArgs: ["--schema", schemaFile, "--output", output]);
+    Expect(run.ExitCode == 1, $"exit code {run.ExitCode}, expected 1");
+    Expect(run.Stderr.Contains("gave no structured answer"), $"stderr was \"{run.Stderr.Trim()}\"");
+    Expect(!File.Exists(output), "an answer file was written");
+});
+
+Test("With --schema a failed run writes no answer, even with one in the result", () =>
+{
+    var output = Path.Combine(work, "failed-answer", "answer.json");
+    var stream = WithAnswer("""{"comments":[]}""").Select(l => l.Contains("\"type\":\"result\"")
+        ? l.Replace("\"is_error\":false", "\"is_error\":true")
+        : l).ToArray();
+    var run = Run(stream: stream, extraArgs: ["--schema", schemaFile, "--output", output]);
+    Expect(run.ExitCode == 1, $"exit code {run.ExitCode}, expected 1");
+    Expect(!File.Exists(output), "an answer file was written");
+});
+
+Test("--schema without --output prints the usage and starts no claude", () =>
+{
+    var run = Run(extraArgs: ["--schema", schemaFile]);
+    Expect(run.ExitCode == 2, $"exit code {run.ExitCode}, expected 2");
+    Expect(run.Stderr.Contains("Usage:"), $"stderr was \"{run.Stderr.Trim()}\"");
+    Expect(!run.ClaudeStarted, "claude was started");
+});
+
 Directory.Delete(work, recursive: true);
 Console.WriteLine(failures.Count == 0 ? "All tests passed." : $"{failures.Count} failed: {string.Join("; ", failures)}");
 return failures.Count == 0 ? 0 : 1;
@@ -163,7 +222,8 @@ RunResult Run(
     string[]? stream = null,
     int claudeExit = 0,
     Dictionary<string, string>? env = null,
-    string[]? promptArgs = null)
+    string[]? promptArgs = null,
+    string[]? extraArgs = null)
 {
     var dir = Directory.CreateDirectory(Path.Combine(work, Guid.NewGuid().ToString("N"))).FullName;
     var promptFile = Path.Combine(dir, "prompt.md");
@@ -180,7 +240,7 @@ RunResult Run(
         StandardOutputEncoding = Encoding.UTF8,
         StandardErrorEncoding = Encoding.UTF8,
     };
-    foreach (var arg in new[] { "run", runner, "--" }.Concat(promptArgs ?? [promptFile]))
+    foreach (var arg in new[] { "run", runner, "--" }.Concat(promptArgs ?? [promptFile, .. extraArgs ?? []]))
     {
         start.ArgumentList.Add(arg);
     }
