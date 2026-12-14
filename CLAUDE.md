@@ -27,11 +27,21 @@ output, labels, and how to monitor it. Add a page there for each new agent.
 `agent:implement` and opens a draft pull request. It runs Claude Code through
 `.factory/run-agent.cs`, a .NET file-based app
 (`dotnet run .factory/run-agent.cs -- <prompt.md>`), with the prompt in
-`.factory/implement/prompt.md`.
+`.factory/implement/prompt.md`. It then labels that pull request
+`agent:review`, which starts the reviewer.
+
+`.github/workflows/agent-explore.yml` explores every open issue labelled
+`agent:explore` as one batch: it posts its findings on each issue, closes
+duplicates, and labels easy calls `agent:implement`, which starts the
+implementer. The agent only reads; a separate job with no agent checks its
+plan and writes to GitHub. Its prompt and plan schema are in
+`.factory/explore/`.
 
 `.github/workflows/agent-review.yml` reviews a pull request labelled
 `agent:review`: it fixes what it can as commits, posts a verdict and inline
-comments, and marks the PR ready. Its prompt, answer schema and the script
+comments, and marks the PR ready. It then merges the PR, unasked, only when
+its answer says Standards and Spec PASS, a two-way door, a blast radius that
+is not large, and no missing rules. Its prompt, answer schema and the script
 that turns the answer into a GitHub review are in `.factory/review/`. The
 runner's `--schema <schema.json> --output <answer.json>` is how an agent
 returns structured output.

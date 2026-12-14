@@ -29,6 +29,31 @@ Write your verdict on the branch, after your fixes, to
 
     ## Rules this review wanted and could not find
     Anything you wanted to fail the change for that no standard covers.
+    "None." when there is nothing.
 
-Your final answer is structured output: every finding you left unfixed, on
-its file and line. Each becomes an inline comment on the pull request.
+    ## Merge danger
+    Door: one-way | two-way. One line on why.
+    Blast radius: small | medium | large. One line on why.
+
+Judge the merge danger on the whole pull request, after your fixes:
+
+- Door. Two-way: reverting the merge undoes the change completely. One-way:
+  something outlives a revert, such as a change to the saved note files'
+  format, files written to the user's disk, or a setting or registry entry.
+- Blast radius. Small: one area under ePostIt/ (such as Notes/, Alarms/ or
+  Tray/) and its tests. Medium: several areas, or code they share. Large:
+  the saved note files, startup, anything that touches every note at once,
+  or `.github/`, `.factory/`, `.githooks/` or the build.
+- When you are unsure, take the one-way door and the larger radius.
+
+The workflow MERGES this pull request, with nobody asked, when Standards and
+Spec are both PASS, the door is two-way, the blast radius is not large, and
+no rule is missing. So call PASS only when you would merge it yourself, and
+never stretch a call to let it through.
+
+Your final answer is structured output, and it must agree with the verdict:
+`standards`, `spec` (NO SPEC when the spec file says no spec is available),
+`door`, `blast_radius`, `missing_rules` (the entries of the section above;
+empty only when it says "None."), and `comments`: every finding you left
+unfixed, on its file and line. Each comment becomes an inline comment on the
+pull request.

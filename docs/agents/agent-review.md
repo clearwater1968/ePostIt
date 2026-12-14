@@ -4,8 +4,10 @@ The reviewer reads a pull request as a stranger would. It checks two things:
 does the code follow the project's rules, and does it do what the issue asked
 for? It fixes the problems it can, writes a review comment, and leaves notes
 on the lines it couldn't fix. Then it marks the pull request "ready for
-review". That doesn't mean approved: a person still reads it and decides
-whether to merge.
+review". When the review passed and the change is safe to undo and limited
+in reach, the workflow also merges it, with nobody asked (see
+[When it merges on its own](#when-it-merges-on-its-own)). Otherwise a person
+reads it and decides whether to merge.
 
 - **Workflow file:** `.github/workflows/agent-review.yml`
 - **Instructions:** `.factory/review/prompt.md`
@@ -15,13 +17,15 @@ whether to merge.
 - **Skill it is told to use:** `code-review`
 - **Time limit:** 30 minutes
 
-What both agents have in common is described in [README.md](./README.md).
+What all agents have in common is described in [README.md](./README.md).
 
 ## How to start it
 
-Add the label **`agent:review`** to a **pull request**. It works on any pull
-request from a branch in this repository, not only on ones the implementer
-made.
+The implementer adds the label **`agent:review`** to every pull request it
+opens, so the reviewer starts on its own. You can also add it yourself to a
+**pull request**: to review again, when the implementer's hand-off failed, or
+on any pull request from a branch in this repository, not only on ones the
+implementer made.
 
 - If the pull request already has a review going, the new one waits.
   Reviews are never stopped halfway, because the fixes they made would be
@@ -69,7 +73,11 @@ flowchart TD
     IC --> RD{"Did the agent write<br/>a real review?"}
     RD -- yes --> RE["Pull request marked ready for review"]
     RD -- no --> KD["Pull request stays a draft"]
-    RE --> E["Label agent:in-progress removed"]
+    RE --> MR{"Do all the merge rules hold?<br/>(not after a refused push)"}
+    MR -- yes --> MG["Merged, and a comment says so"]
+    MR -- no --> NM["Comment: not merged, and why"]
+    MG --> E["Label agent:in-progress removed"]
+    NM --> E
     KD --> E
     FB -.-> BL["Label agent:blocked added"]
     A -. "agent failed" .-> BL
@@ -88,13 +96,18 @@ While the agent works, it:
    ## Standards: PASS | CHANGES REQUESTED
    ## Spec: PASS | CHANGES REQUESTED
    ## Rules this review wanted and could not find
+   ## Merge danger
    ```
 
    For each problem, it says whether it fixed it (and in which commit) or left
-   it (and on which file and line), and which rule it breaks.
-4. ends with a list of the problems it did not fix, each with its file, line
-   and explanation. This list must follow the format in `review-schema.json`.
-   `run-agent.cs` saves it as `review-answer.json`.
+   it (and on which file and line), and which rule it breaks. Under
+   **Merge danger** it gives the change's **door** and **blast radius** (see
+   below), each with a reason.
+4. ends with an answer in a fixed format (`review-schema.json`), which
+   `run-agent.cs` saves as `review-answer.json`. It holds the same calls as
+   the review comment (`standards`, `spec`, `door`, `blast_radius`,
+   `missing_rules`), and the problems it did not fix, each with its file,
+   line and explanation.
 
 ## What you get back
 
@@ -112,6 +125,46 @@ While the agent works, it:
 - **The pull request marked "ready for review"**, whether the review passed or
   not, because someone has now read it. If the agent broke and wrote no
   review, the pull request stays a draft.
+
+## When it merges on its own
+
+After the pull request is marked ready, the workflow decides whether to merge
+it. It reads the agent's answer, not its prose, and merges only when **all**
+of these hold:
+
+| Rule | Must be |
+| --- | --- |
+| Standards | `PASS` |
+| Spec | `PASS`. A pull request that closes no issue is `NO SPEC`, and is not merged |
+| Door | `two-way`: undoing the merge undoes the change completely |
+| Blast radius | `small` or `medium`, not `large` |
+| Rules this review wanted and could not find | none |
+
+The review comment's own `## Standards:` and `## Spec:` headings must say
+`PASS` as well, so the answer and the comment can't disagree.
+
+What the agent counts as what:
+
+- **Door.** Two-way: reverting the merge undoes everything. One-way:
+  something outlives a revert, such as a change to the saved note files'
+  format, files written to the user's disk, or a setting.
+- **Blast radius.** Small: one area under `ePostIt/` (such as `Notes/`,
+  `Alarms/` or `Tray/`) and its tests. Medium: several areas, or code they
+  share. Large: the saved note files, startup, anything that touches every
+  note at once, or `.github/`, `.factory/`, `.githooks/` or the build.
+- When the agent is unsure, it must pick one-way and the larger radius.
+
+The merge uses a merge commit, and it is pinned to the exact commit that was
+reviewed: if anyone pushed after the review, GitHub refuses it. A merge of a
+pull request that says "Closes #N" also closes the issue.
+
+Either way, the pull request gets a comment: **Merged automatically**, with
+the door and blast radius, or **Not merged automatically**, with every rule
+that stopped it. If all the rules held but GitHub refused the merge, the
+comment says so, and the pull request stays open and ready for a person.
+
+Nothing is merged when the agent failed, when its push was refused (below),
+or when any step before the merge failed.
 
 **If someone pushed to the branch while the review was running:**
 
@@ -134,10 +187,12 @@ stateDiagram-v2
     [*] --> review: a person adds agent:review
     review --> in_progress: the run starts
     in_progress --> ready: a review was posted
+    ready --> merged: every merge rule holds
     in_progress --> blocked: the agent failed, or its push was refused
     blocked --> review: a person adds agent:review again
     ready --> [*]
-    note right of ready: no agent label; the pull request is ready for review
+    merged --> [*]
+    note right of ready: no agent label; the pull request is ready for review, and a comment says why it was not merged
 ```
 
 ## Watching a run and reading the log
@@ -151,6 +206,8 @@ stateDiagram-v2
   description doesn't say which issue it closes.
 - The step **Build the inline review** says how many notes on lines it kept,
   and which ones it removed.
+- The step **Merge when every rule allows it** prints what stopped a merge,
+  or merges.
 - The step **Push the review's fixes** lists the reviewer's commits. It says
   "Nothing to push" if there were none, and warns if the push was refused.
 
@@ -174,9 +231,9 @@ issue #4:
 
 | File | What it is for |
 | --- | --- |
-| `.github/workflows/agent-review.yml` | The workflow: labels, collecting the issue, running the agent, pushing the fixes (or the new branch), the review comment, the notes on lines, marking ready. |
-| `.factory/review/prompt.md` | The agent's instructions. |
-| `.factory/review/review-schema.json` | The format of the agent's final list of unfixed problems. |
+| `.github/workflows/agent-review.yml` | The workflow: labels, collecting the issue, running the agent, pushing the fixes (or the new branch), the review comment, the notes on lines, marking ready, and the merge rules. |
+| `.factory/review/prompt.md` | The agent's instructions, including what door and blast radius mean. |
+| `.factory/review/review-schema.json` | The format of the agent's answer: its calls, which the merge rules read, and its unfixed problems. |
 | `.factory/review/build-review.cs` | Turns that list into notes on lines of code, and removes notes on lines the pull request didn't change. |
 | `.factory/run-agent.cs` | Starts Claude Code, writes the log, and saves the agent's final list. |
 | `.claude/skills/code-review/` | The skill the instructions name. |

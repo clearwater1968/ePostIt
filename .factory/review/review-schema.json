@@ -1,10 +1,35 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "description": "The review's inline comments: the findings the review left unfixed. The workflow posts each one as an inline comment on the pull request, on its file and line.",
+  "description": "The review's answer. The workflow posts each comment as an inline comment on the pull request, and merges the pull request only when standards and spec are PASS, the door is two-way, the blast radius is not large, and missing_rules is empty.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["comments"],
+  "required": ["standards", "spec", "door", "blast_radius", "missing_rules", "comments"],
   "properties": {
+    "standards": {
+      "description": "The Standards axis, after your fixes: the same call as the verdict's `## Standards:` heading.",
+      "type": "string",
+      "enum": ["PASS", "CHANGES REQUESTED"]
+    },
+    "spec": {
+      "description": "The Spec axis, after your fixes: the same call as the verdict's `## Spec:` heading. NO SPEC when the pull request closes no issue.",
+      "type": "string",
+      "enum": ["PASS", "CHANGES REQUESTED", "NO SPEC"]
+    },
+    "door": {
+      "description": "two-way: reverting the merge undoes the change completely. one-way: something outlives a revert (the saved note files' format, files on the user's disk, a setting or registry entry). When unsure, one-way.",
+      "type": "string",
+      "enum": ["one-way", "two-way"]
+    },
+    "blast_radius": {
+      "description": "How much of the app the change can break. small: one area under ePostIt/ and its tests. medium: several areas, or code they share. large: the saved note files, startup, every note at once, or .github/, .factory/, .githooks/ or the build. When unsure, the larger.",
+      "type": "string",
+      "enum": ["small", "medium", "large"]
+    },
+    "missing_rules": {
+      "description": "The verdict's `## Rules this review wanted and could not find`, one entry per rule. Empty only when there are none.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
     "comments": {
       "description": "One entry per finding you left unfixed. Empty is fine.",
       "type": "array",

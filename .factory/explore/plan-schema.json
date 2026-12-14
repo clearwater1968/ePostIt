@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "The explore plan. The apply job in agent-explore.yml checks the whole plan, then does what it says, and it branches on each entry's tag.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["issues"],
+  "properties": {
+    "issues": {
+      "description": "One entry per issue in the batch. Every issue exactly once.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["number", "tag", "comment"],
+        "properties": {
+          "number": {
+            "description": "The issue this entry is for.",
+            "type": "integer"
+          },
+          "tag": {
+            "description": "The call. A duplicate takes the tag of the issue it duplicates.",
+            "type": "string",
+            "enum": ["easy-call", "needs-a-human", "blocked"]
+          },
+          "duplicate_of": {
+            "description": "Only on a duplicate: the oldest issue in the batch it duplicates. That issue survives. Leave it out when this issue survives.",
+            "type": "integer"
+          },
+          "comment": {
+            "description": "The Markdown comment to post on the issue, as-is.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

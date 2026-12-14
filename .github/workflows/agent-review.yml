@@ -4,7 +4,9 @@ name: Agent — Review A Pull Request
 # repository. It reviews what agent-implement.yml built (or any same-repo PR).
 #
 # WHAT TRIGGERS IT
-#   Someone puts the `agent:review` label on a pull request.
+#   Someone puts the `agent:review` label on a pull request. The
+#   implementer does this itself for every pull request it opens. Add it by
+#   hand to review again, or when that hand-off failed.
 #
 # THE POINT OF THIS FILE: IT IS MEMORY-LESS
 #   This workflow shares nothing with the implementer run: no session, no
@@ -35,15 +37,32 @@ name: Agent — Review A Pull Request
 #   original PR gets `agent:blocked`, because a person has to pick which to
 #   keep.
 #
-# HOW IT ENDS: THE PR GOES READY
-#   Once a verdict is posted, somebody has read the PR, so the last step marks
-#   it ready for review — on a fail as well as a pass. Ready is not approved.
-#   The merge is still yours.
+# HOW IT ENDS: THE PR GOES READY, AND SOMETIMES MERGED
+#   Once a verdict is posted, somebody has read the PR, so the next step marks
+#   it ready for review — on a fail as well as a pass.
+#
+#   Then the workflow merges it, with nobody asked, but only when every rule
+#   holds. The rules are checked on the agent's structured answer (fields in
+#   .factory/review/review-schema.json), not on its prose:
+#
+#     standards       PASS
+#     spec            PASS (NO SPEC does not merge)
+#     door            two-way
+#     blast_radius    small or medium, not large
+#     missing_rules   empty
+#
+#   and the verdict's own `## Standards:` and `## Spec:` headings must say
+#   PASS too. Anything else, including a rejected push, leaves the PR open for
+#   a person, with a comment that lists what stopped it. The merge is pinned
+#   to the commit that was reviewed: if anyone pushed after the review,
+#   GitHub refuses it.
 #
 # WHAT IT NEEDS
 #   secrets.CLAUDE_CODE_OAUTH_TOKEN — the agent's auth token.
 #   secrets.FACTORY_PAT — the factory's one token, as in agent-implement.yml.
-#     Only the steps that call GitHub get it; the agent's step does not.
+#     Only the steps that call GitHub get it; the agent's step does not. It
+#     also merges, so it needs Contents and Pull requests read/write, and the
+#     merge passes only the branch protection that token's owner passes.
 #   The `agent:review` label. Create it once:
 #     gh label create "agent:review" --color 5319E7 \
 #       --description "Ask the review workflow to read this pull request"
@@ -314,6 +333,72 @@ jobs:
           else
             echo "No verdict, so the PR stays a draft."
           fi
+
+      - name: Merge when every rule allows it
+        # No `always()`: a run that failed anywhere above merges nothing. A
+        # rejected push merges nothing either: the fixes are on another PR.
+        if: steps.push.outputs.fallback != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          # The repository's history uses merge commits.
+          MERGE_METHOD: merge
+        run: |
+          set -euo pipefail
+          answer="$FACTORY_DIR/review-answer.json"
+          verdict="$FACTORY_DIR/review-verdict.md"
+          blockers="$FACTORY_DIR/merge-blockers.txt"
+
+          # Every rule, written as "what stops the merge". An empty list
+          # means merge. A missing or unknown value stops it.
+          # tr: jq on Windows can end its lines with a carriage return.
+          jq -r '[
+              (if .standards != "PASS" then "Standards is \(.standards // "missing")." else empty end),
+              (if .spec != "PASS" then "Spec is \(.spec // "missing")." else empty end),
+              (if .door != "two-way" then "The door is \(.door // "missing")." else empty end),
+              (if (.blast_radius | IN("small", "medium")) | not
+               then "The blast radius is \(.blast_radius // "missing")." else empty end),
+              (if (.missing_rules | type) != "array" then "The list of missing rules is missing."
+               elif (.missing_rules | length) > 0
+               then "The review wanted rules it could not find: \(.missing_rules | join("; "))"
+               else empty end)
+            ] | .[]' "$answer" | tr -d '\r' > "$blockers"
+
+          # The verdict people read must say the same as the answer.
+          grep -qE '^## Standards: PASS' "$verdict" \
+            || echo "The verdict's Standards heading does not say PASS." >> "$blockers"
+          grep -qE '^## Spec: PASS' "$verdict" \
+            || echo "The verdict's Spec heading does not say PASS." >> "$blockers"
+
+          comment="$FACTORY_DIR/merge-comment.md"
+          if [ -s "$blockers" ]; then
+            {
+              echo "**Not merged automatically.** A person decides. What stopped it:"
+              echo ""
+              sed 's/^/- /' "$blockers"
+              echo ""
+              echo "[Logs](${RUN_URL}) <!-- factory:status -->"
+            } > "$comment"
+            cat "$comment"
+            gh pr comment "$PR_NUMBER" --body-file "$comment"
+            exit 0
+          fi
+
+          door="$(jq -r .door "$answer" | tr -d '\r')"
+          radius="$(jq -r .blast_radius "$answer" | tr -d '\r')"
+          # Exactly what was reviewed: HEAD is the head this run pushed (or
+          # the PR's head, if the review made no commits).
+          head="$(git rev-parse HEAD)"
+          if gh pr merge "$PR_NUMBER" "--$MERGE_METHOD" --match-head-commit "$head"; then
+            echo "**Merged automatically.** Standards and Spec PASS, a $door door, a $radius blast radius, and no missing rules. [Logs](${RUN_URL}) <!-- factory:status -->" \
+              > "$comment"
+          else
+            # The PR is ready and reviewed; a person can still merge it. Not
+            # a red run: nothing the review did is lost.
+            echo "::warning::GitHub refused the merge. The pull request stays open."
+            echo "**Not merged:** every rule allowed it, but GitHub refused the merge (the branch moved, a conflict, or a branch rule). A person merges it. [Logs](${RUN_URL}) <!-- factory:status -->" \
+              > "$comment"
+          fi
+          gh pr comment "$PR_NUMBER" --body-file "$comment"
 
       - name: Mark blocked on failure or a rejected push
         if: failure() || steps.push.outputs.fallback == 'true'

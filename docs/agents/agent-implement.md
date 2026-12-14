@@ -2,8 +2,9 @@
 
 The implementer reads an issue and writes the code for it. It writes the
 tests first, then the code, and commits its work. At the end you get a draft
-pull request. A person then reads the draft, or first asks the reviewer to
-look at it by adding `agent:review`.
+pull request, which it hands straight to the reviewer by adding
+`agent:review`. A person reads it after the review and decides whether to
+merge.
 
 - **Workflow file:** `.github/workflows/agent-implement.yml`
 - **Instructions:** `.factory/implement/prompt.md`
@@ -11,7 +12,7 @@ look at it by adding `agent:review`.
   the pull request description)
 - **Time limit:** 45 minutes
 
-What both agents have in common is described in [README.md](./README.md).
+What all agents have in common is described in [README.md](./README.md).
 
 ## How to start it
 
@@ -49,7 +50,10 @@ flowchart TD
     A --> C{"Did the agent commit,<br/>and leave nothing uncommitted?"}
     C -- yes --> P["Branch pushed to GitHub"]
     P --> D["Draft pull request opened"]
-    D --> R["Comment on the issue: success"]
+    D --> H{"agent:review added<br/>to the pull request?"}
+    H -- yes --> RV(["The reviewer starts"])
+    H -- yes --> R["Comment on the issue: success"]
+    H -- no --> F
     C -- no --> F["Label agent:blocked added"]
     A -- "agent failed" --> F
     F --> R2["Comment on the issue: failure, and how to try again"]
@@ -76,7 +80,11 @@ While the agent works, it:
 - **A draft pull request.** It has the same title as the issue. The
   description is the one the agent wrote. The workflow adds three things to
   it: "Closes #N", so merging also closes the issue; a link to the run; and a
-  note that nobody has checked it yet. Any screenshots are attached.
+  note that the reviewer has been asked to read it. Any screenshots are
+  attached.
+- **The label `agent:review` on the pull request**, which starts the
+  reviewer (see [agent-review.md](./agent-review.md)). The pull request stays
+  a draft until the reviewer has posted its verdict.
 - **Commits** that each passed the format check, the build and the tests.
 - **A comment on the issue**, "Implementer run **success**", with links to the
   log and the pull request.
@@ -91,6 +99,13 @@ While the agent works, it:
 A run fails if the agent fails, if it doesn't commit anything, or if it
 leaves changes that it didn't commit.
 
+**When only the hand-off to the reviewer fails:**
+
+The pull request exists, but `agent:review` could not be added. The issue
+gets `agent:blocked` and a comment with a link to the pull request that says
+"Add `agent:review` to it to have it reviewed". Don't re-add
+`agent:implement`: that would build a second pull request.
+
 ## How the labels on the issue change
 
 ```mermaid
@@ -101,7 +116,7 @@ stateDiagram-v2
     in_progress --> blocked: it failed
     blocked --> implement: a person adds agent:implement again
     done --> [*]
-    note right of done: no agent label; the comment links to the draft pull request
+    note right of done: no agent label; the comment links to the draft pull request, which now has agent:review
 ```
 
 ## Watching a run and reading the log
@@ -113,6 +128,8 @@ stateDiagram-v2
   agent built the wrong thing, look here first.
 - If the run failed after the agent finished, the step **Check the agent
   committed** says why: no commit, or changes left uncommitted.
+- The step **Hand the pull request to the reviewer** adds `agent:review`. If
+  it is red, the pull request was opened but the reviewer did not start.
 
 ```powershell
 gh run list --workflow agent-implement.yml
@@ -132,7 +149,7 @@ Issue #4, "Add pink to the palette":
 
 | File | What it is for |
 | --- | --- |
-| `.github/workflows/agent-implement.yml` | The workflow: labels, preparing the machine, running the agent, pushing, the pull request, the comment. |
+| `.github/workflows/agent-implement.yml` | The workflow: labels, preparing the machine, running the agent, pushing, the pull request, the hand-off to the reviewer, the comment. |
 | `.factory/implement/prompt.md` | The agent's instructions. |
 | `.factory/run-agent.cs` | Starts Claude Code and writes the log. |
 | `.claude/skills/tdd/`, `.claude/skills/pr/` | The two skills the instructions name. |
