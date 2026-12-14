@@ -20,6 +20,9 @@ fresh clone with `git config core.hooksPath .githooks`.
 
 ## Agent factory
 
+[docs/agents/](./docs/agents/README.md) explains each agent: its trigger,
+output, labels, and how to monitor it. Add a page there for each new agent.
+
 `.github/workflows/agent-implement.yml` builds an issue labelled
 `agent:implement` and opens a draft pull request. It runs Claude Code through
 `.factory/run-agent.cs`, a .NET file-based app
