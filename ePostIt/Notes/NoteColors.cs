@@ -9,6 +9,7 @@ internal static class NoteColors
         ("yellow", Color.FromArgb(255, 241, 140)),
         ("green", Color.FromArgb(197, 238, 180)),
         ("blue", Color.FromArgb(190, 222, 250)),
+        ("pink", Color.FromArgb(250, 205, 225)),
     ];
 
     /// <summary>The colour of a note with no colour saved, or an unknown one.</summary>

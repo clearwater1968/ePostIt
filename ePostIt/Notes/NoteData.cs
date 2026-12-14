@@ -6,7 +6,7 @@ using ePostIt.Alarms;
 namespace ePostIt.Notes;
 
 /// <summary>The contents of one JSON file in the Data folder.</summary>
-/// <param name="Color">The background colour's name ("yellow", "green" or "blue"); null in files without one, which show as yellow.</param>
+/// <param name="Color">The background colour's name ("yellow", "green", "blue" or "pink"); null in files without one, which show as yellow.</param>
 /// <param name="Size">The note's size; null in files without one, which show at the default (smallest) size.</param>
 /// <param name="Alarm">The note's alarm; null when it has none.</param>
 public sealed record NoteData(
