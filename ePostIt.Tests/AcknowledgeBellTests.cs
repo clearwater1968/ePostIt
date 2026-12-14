@@ -40,6 +40,22 @@ public sealed class AcknowledgeBellTests : IDisposable
     }
 
     [Fact]
+    public void The_acknowledge_bell_is_red_again_the_next_time_the_note_rings()
+    {
+        var color = OnShownNote(null, form =>
+        {
+            form.SetRinging(true);
+            // A click hides the bell while the cursor is still on it, so the hover colour may be all it has.
+            AcknowledgeBell(form).ForeColor = SystemColors.HotTrack;
+            form.SetRinging(false);
+            form.SetRinging(true);
+            return AcknowledgeBell(form).ForeColor;
+        });
+
+        Assert.Equal(Color.Firebrick, color);
+    }
+
+    [Fact]
     public void A_ringing_note_has_no_OK_button()
     {
         var buttons = OnShownNote(null, form =>

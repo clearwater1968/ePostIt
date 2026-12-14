@@ -107,6 +107,8 @@ public partial class NoteForm : Form
         IsRinging = ringing;
         TopMost = ringing;
         _acknowledgeLabel.Visible = ringing;
+        // Clicking the bell hides it under the cursor, so its MouseLeave may never come to undo the hover colour.
+        _acknowledgeLabel.ForeColor = Color.Firebrick;
         UpdateAlarmIcon();
     }
 
